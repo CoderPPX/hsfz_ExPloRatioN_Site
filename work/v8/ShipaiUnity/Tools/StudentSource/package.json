@@ -1,0 +1,1 @@
+{"private":true,"scripts":{"bake":"node bakeStudents.cjs","lanes":"node lanes.cjs"},"dependencies":{"esbuild":"0.28.2","three":"0.180.0"}}
