@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.180.0"
+  },
+  "private": true,
+  "name": "shipai-campus",
+  "version": "2.1.0",
+  "scripts": {
+    "build": "cd v8 && node prepare20.cjs web && node schoolBoards/gallery.cjs",
+    "test": "cd v8 && node examQa/play.cjs && node examQa/phone.cjs && node northEdgeCheck.cjs"
+  }
+}

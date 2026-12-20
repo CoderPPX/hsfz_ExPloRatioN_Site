@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>聚清漫游 · 石牌校区 · 小阳台版</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+body{margin:0;color:white;background:#426e7a;font-family:"Microsoft YaHei","PingFang SC",sans-serif;overflow:hidden;--g:clamp(18px,2.7vw,51px);--dark:#132e37cc;--amber:#ffe19a;touch-action:none}
+canvas#scene, #hud,#cover, #modal {position:fixed;inset:0;width:100%;height:100%}
+#scene{cursor:grab;outline:0}#scene:active{cursor:grabbing}
+#hud{pointer-events:none;background:linear-gradient(#102d434f,transparent 21%,transparent 75%,#132a3f4d)}
+#hud>*{position:absolute;pointer-events:auto}
+button{display:flex;align-items:center;justify-content:center;color:inherit;background:none;border:0;font:inherit;cursor:pointer;padding:0;transition:.17s ease}
+button:hover{filter:brightness(1.17);transform:translateY(-1px)}button:focus-visible{outline:2px solid #ffd37d}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#place{top:var(--g);left:var(--g);display:flex;align-items:center;gap:15px;text-shadow:0 2px 7px #0831499c;pointer-events:none}
+#crest{height:56px;width:56px;background:#114452d6;color:#ffe497;border:1px solid #ffffff69;border-radius:50%;display:grid;place-items:center;box-shadow:0 3px 10px #002b3936}
+#crest svg{width:39px;height:39px;stroke-width:1.5}
+#name{font-size:clamp(22px,2.1vw,34px);font-weight:700;letter-spacing:2px;line-height:1.26}
+#school{font-size:12px;font-weight:600;letter-spacing:2px;margin-bottom:4px}
+#timeBox{top:var(--g);right:var(--g);display:flex;gap:9px;align-items:center}
+.glass,#tools,.hint{background:var(--dark);backdrop-filter:blur(13px);border:1px solid #ffffff32;box-shadow:0 4px 16px #09253326;border-radius:24px}
+#time,.small{height:42px;gap:9px;padding:0 17px;font-size:14px;font-weight:600;letter-spacing:.6px}
+#time svg{color:var(--amber)}.small{width:42px;padding:0}
+#mapButton{bottom:var(--g);left:var(--g);flex-direction:column;align-items:center;gap:8px}
+#mini{width:clamp(145px,13vw,208px);aspect-ratio:1;display:block;border:3px solid white;border-radius:50%;box-shadow:0 2px 5px #0d42454d,0 0 0 5px #143e445c}
+#count{display:flex;align-items:center;font-size:12px;gap:8px;padding:6px 13px;letter-spacing:1px;font-weight:600}
+#count svg,#score{color:var(--amber);font-size:14px;white-space:nowrap}#count svg{width:16px;height:16px}
+#tools{bottom:var(--g);right:var(--g);display:flex;align-items:center;padding:0 9px}
+#tools button{height:47px;font-size:13px;font-weight:600;padding:0 9px;gap:7px}
+kbd{display:inline-grid;place-items:center;min-width:23px;height:23px;font:600 13px/1 Arial,sans-serif;padding:0 5px;border:1px solid #ffffff77;border-radius:6px;color:#fff}
+#tools button:hover kbd{background:#fcdf9e;color:#173c42}
+#tip{pointer-events:none;left:50%;bottom:4.5%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;justify-content:center;font-size:14px;font-weight:500;padding:12px 18px;white-space:nowrap;transition:opacity .32s}
+#tip span{color:var(--amber);letter-spacing:.8px}#toast{top:15%;left:50%;transform:translateX(-50%);font-size:14px;padding:11px 18px;transition:opacity .4s;pointer-events:none;opacity:0}
+#dot{left:50%;top:50%;background:white;width:4px;height:4px;border-radius:50%;box-shadow:0 0 4px #335;display:none}
+#modal{z-index:5;display:grid;place-items:center;background:#132e3e96;backdrop-filter:blur(8px)}
+#modal[hidden],#hud[hidden],#book[hidden],#help[hidden],#cover[hidden]{display:none}
+.sheet{width:min(925px,93vw);max-height:92vh;overflow:auto;background:#f8f7f0;color:#193d42;border-radius:24px;box-shadow:0 18px 70px #0a232b5c}
+.head{display:flex;justify-content:space-between;align-items:center;padding:22px 28px 16px}
+.head h1{font-size:24px;margin:0;letter-spacing:2px}.head p{font-size:12px;color:#588082;margin:4px 0 0}
+.head button{width:36px;height:36px;border-radius:50%;background:#e6edeb}
+#book{display:grid;grid-template-columns:1fr 300px;padding:6px 26px 25px;gap:24px}
+#atlas{width:100%;border-radius:16px;display:block;cursor:pointer}
+#credit{font-size:10px;color:#486464;margin:8px 0 0 2px}
+#credit a{color:inherit}
+#list{display:flex;flex-direction:column;gap:5px}
+#list button{font-size:13.5px;border:1px solid #d6e3dc;flex:1;min-height:38px;border-radius:11px;padding:0 13px;gap:10px;justify-content:flex-start;background:#fff}
+#list button:hover{filter:none;background:#d4e9dd}#list button .number{border-radius:50%;background:#e7eee9;width:22px;height:22px;display:grid;place-items:center;font-size:11px;font-weight:bold}
+#list button.done .number{background:#137966;color:white}#list em{margin-left:auto;font-size:11px;color:#698582;font-style:normal}
+#help{width:100%;padding:10px 28px 28px}#help p{color:#627d7d;font-size:13px;line-height:1.9;margin:13px 0}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid #dbe3df;font-size:14px}
+.row b{color:#166656}#cover{display:grid;place-items:center;background:#123d48;z-index:6;text-align:center;line-height:2;letter-spacing:3px}#cover b{font-size:28px}
+#pad{display:none}#run{display:none}
+@media (min-width:801px) and (max-width:1140px){#tip{bottom:13%;font-size:12px}}
+@media(max-width:800px),(pointer:coarse){body{--g:16px}#mapButton{bottom:auto;top:86px}#mini{width:108px}#place{gap:8px}#school{font-size:10px;letter-spacing:1px}#crest{width:41px;height:41px}#crest svg{width:32px;height:32px}
+#count{font-size:10px}#tools kbd{display:none}#timeBox{gap:5px}#time,.small{height:34px;font-size:11px}#time{padding:0 8px}.small{width:34px}#tools button{height:38px;padding:0 7px;font-size:12px}
+#tip{font-size:12px;bottom:20%}#book{grid-template-columns:1fr 235px;gap:12px;padding:8px 13px 16px}
+#pad{display:block;bottom:28px;left:30px;width:104px;height:104px;border-radius:50%;background:#ffffff3b;border:1px solid #fffc}#knob{position:absolute;top:30px;left:30px;width:44px;height:44px;border-radius:50%;background:white}
+#run{display:grid;bottom:76px;right:25px;border-radius:50%;width:58px;height:58px;font-size:14px}
+}
+@media(max-width:630px){#book{grid-template-columns:1fr}#fullscreen{display:none}#time span{display:none}#timeBox{gap:4px}#timeBox .small{width:31px;height:31px}#timeBox #time{font-size:10px;padding:0 5px}#timeBox svg{width:16px}#list button{min-height:43px}#time{padding:0 8px}#tip{bottom:26%}}
+@media(max-height:510px){#mini{width:80px}#count{display:none}#mapButton{top:69px}#pad{bottom:12px;width:86px;height:86px}#knob{top:21px;left:21px}#tip{bottom:18px;left:43%;font-size:11px}}
+#views{color:#ffe5a8}
+#visits[hidden],#visits button[hidden],#enter[hidden],#viewFilter[hidden]{display:none}
+#viewFilter{margin:0 clamp(15px,3.5vw,28px) 8px;display:flex;align-items:center;gap:12px}
+#findView{flex:1;min-width:0;padding:10px 12px;border:1px solid #bccdc4;border-radius:9px;color:#163e42;background:#fff;font:inherit;user-select:text}
+#findView:focus{outline:2px solid #438979;outline-offset:1px}
+#found{font:600 13px "Microsoft YaHei",sans-serif;color:#386856}
+#visits{padding:5px 28px 26px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(243px,100%),1fr));gap:10px}
+#visits button{border:1px solid #d6e3dc;border-radius:12px;display:grid;grid-template-columns:36px 1fr;justify-items:start;text-align:left;padding:16px 14px;row-gap:6px;background:white}
+#visits button:hover{filter:none;background:#e6efe8;border-color:#72a698}
+#visits i{grid-row:1/3;color:#bd692d;font:600 14px Georgia}
+#visits b{font-size:15px}#visits span{color:#637e78;font-size:12px}
+#actions,#talk{bottom:max(15%,84px);left:50%;transform:translateX(-50%);white-space:nowrap}
+#actions,#talk nav{display:flex;gap:8px}
+#actions button,#talk button{min-height:42px;padding:8px 15px;gap:9px;font-size:14px;font-weight:600;border-radius:24px}
+#enter{color:var(--amber)}
+#talk{background:#102f39f2;padding:15px 19px;border-radius:20px;width:min(440px,85vw);white-space:normal;line-height:1.55}
+#talk strong{font-size:13px;color:var(--amber);letter-spacing:1px}
+#reply{font-size:15px;margin:6px 0 12px}
+#talk button{background:#ffffff15;flex:1;white-space:nowrap;padding:7px 8px}
+#talk button:hover,#talk button:focus-visible{background:#216b69}
+#focusPin{pointer-events:none;position:absolute;top:0;left:0;width:12px;height:12px;border-radius:100%;border:2px solid white;background:#ffbd49;box-shadow:0 0 0 4px #ffc96a44,0 2px 6px #163135b0}
+#focusPin[data-person="true"]{background:#49d7b8;box-shadow:0 0 0 4px #49d7b849,0 2px 6px #163135b0}
+#actions[hidden],#talk[hidden],#cycle[hidden]{display:none}
+#actions:not([hidden])~#tip,#talk:not([hidden])~#tip{display:none}
+@media(max-height:510px){#actions,#talk{bottom:62px}#talk{padding:10px 13px;width:min(406px,62vw)}#talk button{font-size:13px}#reply{font-size:14px;margin:3px 0 7px}}
+@media(pointer:coarse),(max-width:630px){#actions kbd,#talk kbd{display:none}#actions button,#talk button{min-height:44px}}
+@media(min-width:801px) and (max-width:1450px){#tip{bottom:13%;font-size:13px}}
+@media(max-width:630px){#tools{padding:0 4px}#tools button{font-size:11px;padding:0 6px}#visits{padding:5px 15px 18px}#enter{bottom:28%}}
+#wingPlan{color:#ffe5a8} #wingPage{padding:0 20px 18px}
+#chooseFloor{display:flex;justify-content:center;gap:6px;padding:4px 0 12px}
+#chooseFloor button{color:#1e5951;font-size:14px;min-width:40px;background:#e3ebe5;padding:7px 16px;border-radius:20px;font-weight:700}
+#chooseFloor button[aria-pressed=true]{color:#fff7dd;background:#145c55}
+#wingCanvas{width:min(100%,calc((92vh - 157px) * 1.46));min-width:305px;display:block;border-radius:14px;cursor:pointer;margin:auto}
+@media(max-width:630px){#wingPage{padding:0 4px 12px}#chooseFloor button{padding:6px 8px}#tools{right:50%;transform:translateX(50%);width:max-content}.head{padding:14px}.head button{flex-shrink:0}.head p{max-width:245px}#place{max-width:52%}#name{font-size:15px;letter-spacing:0}#school{font-size:10px;letter-spacing:0}.sheet{touch-action:pan-y}}
+@media(min-width:801px) and (max-width:1850px){#tip{bottom:13%}}
+#desktop503{position:fixed;inset:0;margin:auto;width:min(100vw,177.77778vh);height:min(56.25vw,100vh);max-width:none;max-height:none;padding:0;border:none;background:#07162b;box-shadow:0 22px 80px #0009;overflow:hidden}
+#desktop503::backdrop{background:#05101acc}
+@supports (height:100dvh){#desktop503{width:min(100vw,177.77778dvh);height:min(56.25vw,100dvh)}}
+#desktop503 img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;outline:none}
+#desktop503 button{position:absolute;border-radius:10px;transform:none;touch-action:manipulation;background:#0d2230ea;color:white;font:600 clamp(13px,2.05vw,24px) "Microsoft YaHei",sans-serif;border:1px solid #ffffff55;line-height:1;justify-content:center;padding:0}
+#desktop503 button[hidden]{display:none}
+#desktop503 button:hover,#desktop503 button:focus-visible{background:#1a6066}
+#desktop503 button:active{background:#30697b}
+#desktop503 .app503{bottom:7.6%;width:21%;height:max(42px,10%)}
+#desktop503 .nav503{height:max(42px,9%)}
+#home503{left:1.5%;bottom:2%;width:17%}
+#power503{right:1.5%;top:2.5%;width:12%;background:#31272be8}
+#desktop503:has(#home503:not([hidden])) img{height:calc(100% - max(52px,12%))}
+#desktop503 #home503:not([hidden])~#power503{bottom:2%;top:auto}
+#power503:hover{background:#733239}
+/* East office. Keep the carried paper and class notices clear of the chat controls. */
+#deskItems{top:calc(var(--g) + 54px);right:var(--g);display:grid;justify-items:end;gap:8px;pointer-events:none}
+#deskItems button{pointer-events:auto}
+#deskItems [hidden],#classRemark[hidden],#notice[hidden]{display:none}
+#carrySheet{gap:8px;color:#fff8e6;padding:8px 13px;font-weight:600;font-size:13px}
+#carrySheet svg,#notice svg{color:var(--amber);width:19px;height:19px}
+#notice{display:block;width:min(342px,43vw);border-radius:16px;padding:13px 16px 15px;background:#103439ee;box-shadow:0 6px 18px #11292c33;border:1px solid #ffffff40;animation:officeIn .25s ease-out;pointer-events:auto}
+#notice header,.officePanel header,.officePanel footer{display:flex;align-items:center;gap:9px}
+#notice header{font-size:13px;font-weight:700;color:var(--amber)}
+#notice button,.officePanel .dismiss{margin-left:auto;width:32px;height:32px;border-radius:50%;font-size:22px;background:#ffffff16}
+#notice button{margin:-6px -6px -6px auto}
+#notice p{margin:10px 0 0;line-height:1.52;font-size:16px;overflow-wrap:anywhere;white-space:pre-line}
+#classRemark{position:absolute;pointer-events:none;background:#fff9e9;color:#123f42;box-shadow:0 4px 15px #0e213541;border-radius:18px;padding:11px 13px 11px 18px;top:0;left:0;white-space:nowrap;line-height:1.3;font-size:18px;font-weight:700}
+#classRemark span{margin-right:8px;color:#31766e;font-size:13px;vertical-align:2px}
+#classRemark[data-anchor="true"]::after{content:"";position:absolute;left:calc(50% - 8px);bottom:-8px;border-top:10px solid #fff9e9;border-left:8px solid transparent;border-right:8px solid transparent}
+.officePanel{padding:0;border:0;background:#f5f5ec;color:#183c40;width:min(478px,92vw);max-width:94vw;max-height:94dvh;border-radius:20px;box-shadow:0 25px 80px #001a2b70;overflow:auto;touch-action:pan-y}
+.officePanel::backdrop{background:#081f29a6;backdrop-filter:blur(5px)}
+.officePanel[open]{animation:officeIn .2s ease-out}
+@keyframes officeIn{from{opacity:0;translate:0 -6px}to{opacity:1;translate:0 0}}
+.officePanel header{color:white;background:linear-gradient(117deg,#11363d,#205857);padding:18px 22px}
+.officePanel header>svg{width:33px;height:33px;color:var(--amber);stroke-width:1.5;margin-right:3px}
+.officePanel h2{margin:0;font-size:19px;letter-spacing:1px}
+.officePanel small{display:block;font-size:12px;color:#c6e3df;margin-top:3px}
+#radioForm{padding:19px 22px 21px}
+#radioForm label{display:flex;justify-content:space-between;font-weight:600;font-size:14px}
+#radioCount{font-variant-numeric:tabular-nums;font-weight:400;color:#527773}
+#radioText{display:block;resize:none;user-select:text;-webkit-user-select:text;touch-action:auto;border-radius:11px;color:#143038;background:white;border:1px solid #b3c7c1;outline:none;padding:11px 14px;font:16px/1.5 "Microsoft YaHei",sans-serif;width:100%;height:120px;margin:10px 0}
+#radioText:focus{border-color:#258070;box-shadow:0 0 0 3px #298f7720}
+#radioForm footer{justify-content:space-between;gap:16px;margin-top:18px}
+#radioHint{color:#526c6c;font-size:13px;line-height:1.5}
+#sendRadio{background:#156760;color:white;border-radius:22px;min-height:43px;padding:0 18px;white-space:nowrap;font-weight:600;font-size:14px;gap:6px}
+#sendRadio:disabled{background:#acbeba;color:#f7f9f6;cursor:default;filter:none;transform:none}
+#paperReader{width:min(790px,96vw);background:#f7f7f1;overflow:hidden}
+#paperReader header{padding:11px 17px}
+#paperScroll{overflow:auto;touch-action:pan-y pinch-zoom;max-height:calc(94dvh - 58px);background:#e3e9e3}
+#paperScroll img{display:block;width:100%;height:auto;pointer-events:none}
+@media(max-height:510px),(pointer:coarse){
+ #deskItems{top:calc(var(--g) + 42px)}
+ #carrySheet{font-size:12px;padding:7px 12px}#carrySheet kbd{display:none}
+ #notice{padding:10px 14px;max-width:min(315px,39vw);max-height:46vh;overflow:auto;touch-action:pan-y}
+ #notice p{font-size:14px;margin-top:7px}
+ #classRemark{font-size:16px;padding:8px 12px}
+ .officePanel header{padding:10px 16px}
+ #radioForm{padding:13px 17px}#radioText{height:85px}
+ #radioForm footer{margin-top:10px}
+}
+@media(max-height:295px){#radioPanel header{display:none}#radioForm{padding:8px 15px}#radioText{height:56px;margin:6px 0}}
+</style></head>
+<body>
+<div id="cover"><div id="status"><b>聚清漫游</b><br>正在搭建石牌校园…</div></div>
+<canvas id="scene" tabindex="0"></canvas>
+<div id="hud">
+<div id="place"><div id="crest"><svg viewBox="0 0 40 40"><circle cx="20" cy="12" r="5" fill="currentColor" stroke="none"/><path d="M4 24 Q20 9 36 24 M4 27 Q20 13 36 27 M7 22V18 M33 22V18 M12 19v-4 M28 19v-4 M3 30h9m4 0h17m-23 4h13m4 0h3"/></svg></div><div><div id="school">华师附中 · 石牌校区</div><div id="name">聚清园</div></div></div>
+<div id="timeBox"><button class="glass" id="time" title="晴朗、落日、下雨 T"></button><button class="glass small" id="aerial" title="俯瞰校园 G"><svg viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button><button class="glass small" id="sound" title="环境音 B"></button><button class="glass small" id="fullscreen" title="全屏 F"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6"/></svg></button></div>
+<button id="mapButton" title="校园地图 M"><canvas id="mini" width="504" height="504"></canvas><div class="glass" id="count"><svg viewBox="0 0 24 24"><path d="M12 22S4 14 4 10a8 8 0 1116 0c0 4-8 12-8 12z"/><circle cx="12" cy="10" r="3"/></svg>足迹 <span id="score"></span></div></button>
+<div id="tools"><button id="view"><kbd>V</kbd><span id="mode">第三人称</span></button><button id="views"><kbd>P</kbd>实景机位</button><button id="map"><kbd>M</kbd>校园地图</button><button id="wingPlan"><kbd>L</kbd>楼层图</button><button id="how"><kbd>?</kbd>操作</button></div>
+<div id="actions" hidden><button class="glass" id="enter" hidden></button><button class="glass" id="cycle" hidden><kbd>X</kbd>换目标</button></div>
+<section class="glass" id="talk" aria-label="和同学聊天" hidden>
+<strong id="speaker"></strong><p id="reply" aria-live="polite"></p>
+<nav><button id="topic1"><kbd>1</kbd>聊近况</button><button id="topic2"><kbd>2</kbd>问去处</button><button id="bye"><kbd>E</kbd>再见</button></nav>
+</section>
+<div id="tip" class="hint"></div><div id="toast" class="hint"></div><div id="dot"></div><div id="focusPin" hidden></div>
+<div id="deskItems">
+  <button id="carrySheet" class="glass" aria-label="查看随身携带的数学周练卷" aria-keyshortcuts="I" hidden><svg viewBox="0 0 24 24"><path d="M5 2h10l4 4v16H5zM14 2v5h5M8 11h8M8 15h8M8 18h5"/></svg>数学周练卷<kbd>I</kbd></button>
+  <section id="notice" hidden><header><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l11-5v16L7 15H3zM7 9v6l2 5h3l-2-4M21 9q2 3 0 6"/></svg>年级广播<button id="closeNotice" aria-label="收起广播">×</button></header><p role="status" id="noticeText"></p></section>
+</div>
+<div role="status" id="classRemark" hidden><span>同学</span>又在卷了！</div>
+<div id="pad"><div id="knob"></div></div><button id="run" class="glass">奔跑</button>
+</div>
+<div id="modal" hidden><section class="sheet">
+<div class="head"><div><h1 id="heading"></h1><p id="sub"></p></div><button id="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div>
+<div id="wingPage" hidden><div id="chooseFloor" aria-label="选择楼层"></div><canvas id="wingCanvas" width="1300" height="890" aria-label="教学区楼层图，点教室进入"></canvas></div>
+<div id="viewFilter" hidden><input id="findView" type="search" aria-label="搜索机位" autocomplete="off" placeholder="搜索楼名、房号或机位编号"><span id="found" role="status"></span></div><div id="visits" hidden></div><div id="book"><div><canvas id="atlas" width="1280" height="1130"></canvas><div id="credit">示意布局 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap 贡献者</a> · 仅供游戏探索</div></div><div id="list"></div></div>
+<div id="help"><div id="keys"></div><p>每层 01 至 04 从北到南斜排，05 在南端走廊另一侧，窗朝聚清园。蓝柜之间的两段短通道接前后门。四角楼梯向楼外侧起步，北端首层为斜梯。北端楼梯旁是卫生间。东南、西南连接处各有一部电梯。靠近电梯会自动开门，走进轿厢后按数字 1 至 6 或点选楼层。按 E 转向厅门后可走出。第一人称贴近蓝柜往下看，可俯视天井。二至六层经进德楼连廊互通，电梯正对楼梯，南边并排为小办公室。东南出梯左转，西南出梯右转，上一级台阶，经过花坛、领跑者榜和饮水机可到 04 与 05。教室南边为前门，北边为后门。格物楼进门直走到底，向左或向右上楼，在拐角转向正门继续上行。格物楼一至四层有化学实验室，五层有显微课堂，东西阶梯教室从南门进入。进德楼东二、东五、西五设有教师办公室，五楼中部是物理实验室。体育馆门厅大楼梯通往四楼，楼梯西边通往球场，球场东北门可到操场。奥翔楼在自华园南侧。按 K 切换食堂隔板，按 N 切换修业楼架空层的棋艺社摊位。实景机位会自动调整镜头，移动时恢复广角，第一人称也可用滚轮变焦。</p><p>依据实拍素材与公开图文制作的非官方艺术复原。通行路线、层高、教室编号与室内布置均有推定。足迹只保存在当前浏览器。</p></div>
+</section></div>
+<dialog class="officePanel" id="radioPanel" aria-labelledby="radioTitle">
+  <header><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l11-5v16L7 15H3zM7 9v6l2 5h3l-2-4M21 9q2 3 0 6"/></svg><div><h2 id="radioTitle">年级广播</h2><small>东楼五层 · 小办公室</small></div><button type="button" class="dismiss" aria-label="取消广播">×</button></header>
+  <form id="radioForm">
+    <label for="radioText">广播内容<span id="radioCount"></span></label>
+    <textarea autofocus id="radioText" maxlength="80" aria-describedby="radioHint" placeholder="同学们请注意……"></textarea>
+    <footer><span id="radioHint">下次进入四至六楼的教室时播出。</span><button id="sendRadio" type="submit" disabled>发送广播</button></footer>
+  </form>
+</dialog>
+<dialog class="officePanel" id="paperReader" aria-label="数学周练卷">
+  <header><h2>数学周练卷</h2><button type="button" class="dismiss" aria-label="收起试卷">×</button></header>
+  <div id="paperScroll" tabindex="0"><img id="paperScan" alt="数学周练题页" draggable="false"></div>
+</dialog>
+<dialog id="desktop503" aria-label="东 503 教室一体机">
+  <img id="screen503" alt="Windows 桌面" draggable="false" tabindex="-1" autofocus>
+  <button class="app503" style="left:17.5%" aria-label="哔哩哔哩" aria-keyshortcuts="1">1　bilibili</button>
+  <button class="app503" style="left:39.5%" aria-label="欢乐斗地主" aria-keyshortcuts="2">2　欢乐斗地主</button>
+  <button class="app503" style="left:61.5%" aria-label="植物大战僵尸" aria-keyshortcuts="3">3　植物大战僵尸</button>
+  <button class="nav503" id="home503" aria-label="返回桌面" aria-keyshortcuts="Escape" hidden>返回桌面</button>
+  <button class="nav503" id="power503" aria-label="关机退出">关机</button>
+</dialog>
+<script>/*GAME*/</script>
+</body></html>

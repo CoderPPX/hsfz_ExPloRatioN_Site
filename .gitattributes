@@ -1,0 +1,10 @@
+* -text
+*.asset binary
+*.bytes binary
+*.png binary
+*.webp binary
+*.jpg binary
+*.ttf binary
+*.gz binary
+*.html -diff
+**/desktopAssets.js -diff

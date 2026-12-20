@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>聚清漫游 · 教室图册</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f2e9;color:#183d3b;font:15px system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(94%,1000px);margin:0 auto;padding:20px 0}
+header,nav,.heading,footer,.choice,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:16px;border-bottom:1px solid #ced8d0}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,3vw,30px);font-weight:650;letter-spacing:.05em}
+h1 small{display:block;font-size:12px;letter-spacing:.15em;color:#647b71;font-weight:500;margin-bottom:3px}
+a{color:#17675c;text-underline-offset:4px;font-size:14px}
+#go{background:#14594e;color:#fffaf0;text-decoration:none;padding:12px 17px;border-radius:6px;white-space:nowrap}
+#go:hover{background:#0e493e}
+nav{margin:12px 0 10px}button{font:inherit;font-size:14px;border:1px solid #c7d2c8;cursor:pointer;border-radius:5px;color:inherit;background:transparent;height:36px;padding:0 14px}
+button:hover{background:#e3e9df}button[aria-pressed=true]{color:white;background:#235956;border-color:#235956}
+.choice{gap:6px}
+#rooms{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#rooms button{border:none;height:51px;font-weight:600;background:#e6e9df}
+#rooms button[aria-pressed=true]{background:#235956}
+#rooms small{display:block;font-size:12px;font-weight:400;opacity:.84}
+.heading{margin:20px 0 9px}
+h2{font-size:18px;letter-spacing:.025em}.minor{font-size:14px;font-weight:400;letter-spacing:0;color:#556960}
+canvas{display:block;width:100%;height:auto;background:#122925}
+.wall{padding:5px;background:#a4a491;border:1px solid #767c70;box-shadow:0 5px 8px #314b4124}
+.lower{display:grid;grid-template-columns:1fr .97fr;gap:30px;align-items:center;margin:21px 0 12px}
+.lcd{border:6px solid #182322;border-radius:4px}
+.label{font-size:13px;font-weight:600;color:#6c7d71;letter-spacing:.12em}
+#subject{margin:8px 0 10px;font-size:21px}
+p{font-size:14px;color:#50675e;line-height:1.7;margin-bottom:8px}
+footer{border-top:1px solid #ced8d0;margin-top:16px;padding-top:12px;font-size:12px;line-height:1.65;color:#5b7166}
+.line{gap:7px;white-space:nowrap}
+@media(max-width:670px){
+ main{padding:12px 0}nav{flex-wrap:wrap}button{padding:0 9px;font-size:13px}.choice{gap:4px}#rooms{gap:4px}#rooms button{padding:0 1px}#rooms small{font-size:11px}
+ #go{font-size:13px;padding:10px 12px}.heading{margin:16px 0 8px}h2{font-size:16px}.minor{display:block;font-size:12px}
+ .lower{grid-template-columns:1fr;gap:9px;margin:15px 0}.label{display:none}#subject{font-size:17px;margin:2px 0}
+ footer{flex-wrap:wrap}.line{width:100%;justify-content:end}a{font-size:13px}
+}
+</style>
+<main>
+<header><h1><small>聚清漫游　/　华师附中</small>教室图册</h1><a id="go">进入这间教室 ↗</a></header>
+<nav><div class="choice" id="wings"></div><div class="choice" id="levels"></div></nav>
+<div id="rooms"></div>
+<div class="heading"><h2 id="title"></h2><a id="source" target="_blank" rel="noopener">板报出处 ↗</a></div>
+<div class="wall"><canvas aria-label="教室后墙板报" id="rear"></canvas></div>
+<div class="lower">
+<div class="lcd"><canvas aria-label="一体机画面" id="front"></canvas></div>
+<div><div class="label" id="room"></div><h2 id="subject"></h2><p id="credit"></p><a id="lessonSource" target="_blank" rel="noopener">课堂出处 ↗</a></div>
+</div>
+<footer>板报取自华附历年作品和班级实拍。原作班级标在图上方，教室安排是游戏复原设定。<div class="line"><button id="prev">← 上一间</button><button id="next">下一间 →</button></div></footer>
+</main>
+<script>
+const {all,images}=/*DATA*/{},names=Object.keys(all),q=id=>document.getElementById(id)
+const cache={}
+function draw(target,params){
+ const [key,u,v,w,h,aspect]=params||['power',0,0,1,1]
+ const cv=q(target),im=cache[key]??=new Image()
+ cv.dataset.key=key
+ const paint=()=>{
+   if(cv.dataset.key!==key)return
+   const x=Math.round(im.width*u),y=Math.round(im.height*(1-v-h))
+   const a=Math.round(w*im.width),b=Math.round(h*im.height)
+   cv.width=a;cv.height=b;cv.style.aspectRatio=aspect||16/9
+   cv.getContext('2d').drawImage(im,x,y,a,b,0,0,a,b)
+ }
+ if(im.complete&&im.naturalWidth)paint()
+ else {im.onload=paint;im.src=images[key]}
+}
+let name=all[decodeURIComponent(location.hash.slice(1))]?decodeURIComponent(location.hash.slice(1)):'西503'
+function options(id,opts,value,choose){
+ q(id).replaceChildren(...opts.map(([key,title,sub])=>{
+  const btn=document.createElement('button')
+  btn.textContent=title
+  if(sub){const el=document.createElement('small');el.textContent=sub;btn.append(el)}
+  btn.setAttribute('aria-pressed',String(value===key));btn.onclick=()=>choose(key)
+  return btn
+ }))
+}
+function link(id,url){q(id).hidden=!url;q(id).href=url||''}
+function view(room){
+ name=room
+ const s=room[0],floor=+room[1],item=all[room],wing=s==='东'?'致知楼':'修业楼'
+ options('wings',[['东','致知楼'],['西','修业楼']],s,t=>view(t+room.slice(1)))
+ options('levels',[2,3,4,5,6].map(n=>[n,n+'F']),floor,t=>view(s+t+room.slice(2)))
+ options('rooms',names.filter(t=>t.slice(0,2)===room.slice(0,2)).map(t=>[t,t,all[t].label||'　']),room,view)
+ const span=document.createElement('span');span.className='minor';span.textContent='　'+item.artist
+ q('title').replaceChildren(item.caption,span)
+ q('room').textContent=wing+'　'+room+'　'+item.label
+ q('subject').textContent=item.subject
+ q('credit').textContent=item.credit
+ link('source',item.wallURL);link('lessonSource',item.screenURL)
+ q('go').href='聚清漫游.html#room='+(s==='东'?'E':'W')+room.slice(1)
+ draw('rear',item.rear);draw('front',item.front)
+}
+function move(d){view(names[(names.indexOf(name)+d+names.length)%names.length])}
+q('prev').onclick=()=>move(-1);q('next').onclick=()=>move(1)
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowLeft'?-1:1)}})
+view(name)
+</script></html>
