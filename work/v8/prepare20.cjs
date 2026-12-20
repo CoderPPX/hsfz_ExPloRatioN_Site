@@ -47,8 +47,8 @@ function verifyExport(full) {
   assert.equal(data.wingFloor.polygons.length,9)
   assert.equal(data.wingFloor.balconies.length,10)
   if(!full)return
-  assert.equal(data.views.length,188,'Expected 188 cameras for 2.0')
-  assert.equal(data.sites.length,26,'Expected 26 sites for 2.0')
+  assert.equal(data.views.length,188,'Expected 188 cameras for 2.1')
+  assert.equal(data.sites.length,26,'Expected 26 sites for 2.1')
   assert.ok(data.sites[24].name.includes('德政楼') && data.sites[25].name.includes('聚菁园'),'Existing site indices must stay stable')
   for(const p of [...data.views,...data.sites])assert.ok([p.x,p.z,p.yaw].every(Number.isFinite),p.name)
   assert.equal(fs.statSync(assets+'/Resources/CampusIrradiance.bytes').size,440*52*300*2)
