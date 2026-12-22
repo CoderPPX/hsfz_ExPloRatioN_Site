@@ -79,8 +79,8 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
     const ax = Math.abs(cam.position.x)
     if (
       mirrorMeshes.length > 0 &&
-      ax > 24.5 && ax < 34.5 &&
-      cam.position.z < -22.34 && cam.position.z > -31.8 &&
+      ax > 19.5 && ax < 39.0 &&
+      cam.position.z < -22.34 && cam.position.z > -36.5 &&
       fwd.z > -0.35
     ) {
       renderer.getDrawingBufferSize(dims)

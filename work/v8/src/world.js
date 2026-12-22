@@ -56,12 +56,19 @@ export class World {
     try {fn()} finally {this.plan=old}
   }
   batch(mat){return this.now[mat]??={p:[],n:[],c:[],u:[],i:[]}}
-  add(geo,x,y,z,w,h,d,color,a=0,mat='plain',rot=null,uv=null){
+  add(geo,x,y,z,w,h,d,color,a=0,mat='plain',rot=null,uv=null,normalCenter=null){
     const f=this.frame,b=this.batch(mat); c.set(color)
     const px=f.x+f.c*x+f.s*z,pz=f.z-f.s*x+f.c*z
     q.setFromAxisAngle(yaxis,f.a+a);if(rot)q.multiply(rot)
     m.compose(v.set(px,y+(this.levelY||0),pz),q,new T.Vector3(w,h,d))
     if(this.plan){const {x,z,k}=this.plan;m.premultiply(new T.Matrix4().makeScale(k,1,k).setPosition(x*(1-k),0,z*(1-k)))}
+    let ncx=0,ncy=0,ncz=0
+    if(normalCenter){
+      ncx=f.x+f.c*normalCenter.x+f.s*normalCenter.z
+      ncy=normalCenter.y+(this.levelY||0)
+      ncz=f.z-f.s*normalCenter.x+f.c*normalCenter.z
+      if(this.plan){const {x:px0,z:pz0,k:pk}=this.plan;ncx=px0+(ncx-px0)*pk;ncz=pz0+(ncz-pz0)*pk}
+    }
     const nm=new T.Matrix3().getNormalMatrix(m),e=geo.attributes,n0=b.p.length/3
     const repeat=this.scales[mat]||0
     const upright=['ceramic','tiles','mosaic','reeds','brushed','plaster'].includes(mat)
@@ -72,8 +79,19 @@ export class World {
       b.p.push(v.x,v.y,v.z)
       const p=v.x,py=v.y,t=v.z
       v.fromBufferAttribute(e.normal,i).applyMatrix3(nm).normalize()
+      let ao=1
+      if(normalCenter){
+        const ox=p-ncx,oy=py-ncy+0.18*normalCenter.r,oz=t-ncz
+        const olen=Math.hypot(ox,oy,oz)
+        if(olen>1e-5){
+          const blend=normalCenter.blend
+          v.set(v.x*(1-blend)+(ox/olen)*blend,v.y*(1-blend)+(oy/olen)*blend,v.z*(1-blend)+(oz/olen)*blend).normalize()
+        }
+        const dist=Math.hypot(p-ncx,py-ncy,t-ncz)
+        ao=normalCenter.ao+(1-normalCenter.ao)*Math.min(1,dist/Math.max(0.05,normalCenter.r))
+      }
       b.n.push(v.x,v.y,v.z)
-      const k=uv?1:mat==='leaf'?(.85+.14*e.position.getY(i)):geo===unit&&h>1.2&&v.y<.4?(e.position.getY(i)<0?.84:1):1
+      const k=(uv?1:mat==='leaf'?(.85+.14*e.position.getY(i)):geo===unit&&h>1.2&&v.y<.4?(e.position.getY(i)<0?.84:1):1)*ao
       b.c.push(Math.round(255*c.r*k),Math.round(255*c.g*k),Math.round(255*c.b*k))
       if(repeat){
         const top=Math.abs(v.y)>.7
@@ -104,7 +122,19 @@ export class World {
     if(geo.index){const arr=geo.index.array;for(let i=0;i<arr.length;i++)b.i.push(n0+arr[i])}
     else for(let i=0;i<e.position.count;i++)b.i.push(n0+i)
   }
-  box(x,y,z,w,h,d,col,a=0,mat='plain'){this.add(unit,x,y,z,w,h,d,col,a,mat)}
+  box(x,y,z,w,h,d,col,a=0,mat='plain'){
+    if(mat==='grass'&&w<200&&d<200&&w>=1.2&&d>=1.2){
+      const topY=y+(this.levelY||0)+h*.5
+      if(topY<1.2){
+        const f=this.frame
+        let cx=f.x+f.c*x+f.s*z,cz=f.z-f.s*x+f.c*z
+        let dx=w,dz=d
+        if(this.plan){const {x:px0,z:pz0,k:pk}=this.plan;cx=px0+(cx-px0)*pk;cz=pz0+(cz-pz0)*pk;dx*=pk;dz*=pk}
+        ;(this.grassBeds??=[]).push({cx,cz,dx,dz,angle:f.a+a,topY,col,isTurf:(dx>40||dz>40)})
+      }
+    }
+    this.add(unit,x,y,z,w,h,d,col,a,mat)
+  }
   // Local +Z is the sitter's forward. The camera instead measures yaw from -Z.
   seat(x,y,z,a,kind){
     const f=this.frame,p=this.plan,heading=f.a+a

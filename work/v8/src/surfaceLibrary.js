@@ -6,12 +6,13 @@ const assets=JSON.parse('__WEB_FINISHES__')
 const textures=new Map()
 export let texturesReady=false
 const loader=new T.TextureLoader(new T.LoadingManager(()=>{texturesReady=true}))
+export function hasSheet(name){return Boolean(assets[name])}
 export function sheet(name){
  if(textures.has(name))return textures.get(name)
  if(!assets[name])throw Error('Missing embedded material '+name)
  const tex=loader.load('data:image/webp;base64,'+assets[name])
  tex.name=name;tex.flipY=name!=='places'
- tex.wrapS=tex.wrapT=name==='places'?T.ClampToEdgeWrapping:T.RepeatWrapping
+ tex.wrapS=tex.wrapT=(name==='places'||name==='canopy'||name==='canopyNR')?T.ClampToEdgeWrapping:T.RepeatWrapping
  tex.colorSpace=name.endsWith('NR')?T.NoColorSpace:T.SRGBColorSpace
  tex.anisotropy=name==='places'?1:4
  textures.set(name,tex)

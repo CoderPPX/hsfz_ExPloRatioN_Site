@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {leaflet,barkTexture,stemProfile} from './plantSurfaces.js'
+import {leaflet,barkMaps,stemProfile} from './plantSurfaces.js'
+import {sheet,hasSheet} from './surfaceLibrary.js'
 export {hedgeTexture} from './plantSurfaces.js'
 
 // The individual leaflets, veins and stemlets are packed on one alpha-tested
@@ -8,6 +9,7 @@ export {hedgeTexture} from './plantSurfaces.js'
 const {cos,sin,PI}=Math,turn=2*PI
 const rng=s=>()=>((s=(Math.imul(1664525,s)+1013904223)>>>0)/4294967296)
 const uv=Array.from({length:13},(_,i)=>({x:(i%4)/4,y:1-(1+(i>>2))/4,w:i===12?1:.25,h:.25}))
+export {uv as canopyUV,folded,spray}
 const axis=new T.Vector3(0,1,0),forward=new T.Vector3(0,0,1)
 const plane=new T.PlaneGeometry()
 const folded=new T.PlaneGeometry(1,1,2,1)
@@ -23,9 +25,26 @@ for(let i=0;i<9;i++){
 spray.computeVertexNormals()
 export function preparePlanting(w){
  if(w.materials.canopy)return
- const rand=rng(73415),sheet=document.createElement('canvas')
- sheet.width=sheet.height=1024
- const c=sheet.getContext('2d')
+ if(hasSheet('canopy')&&hasSheet('canopyNR')){
+  w.materials.canopy=new T.MeshStandardMaterial({
+   map:sheet('canopy'),
+   normalMap:sheet('canopyNR'),
+   normalScale:new T.Vector2(.85,.85),
+   roughness:.92,
+   metalness:0,
+   name:'canopy',
+   alphaTest:.36,
+   vertexColors:true,
+   side:T.DoubleSide
+  })
+  const wood=barkMaps()
+  w.materials.bark=new T.MeshStandardMaterial({map:wood.map,normalMap:wood.normalMap,
+   normalScale:new T.Vector2(1.15,1.15),roughness:.94,metalness:0,name:'bark',vertexColors:true})
+  return
+ }
+ const rand=rng(73415),canvas=document.createElement('canvas')
+ canvas.width=canvas.height=1024
+ const c=canvas.getContext('2d')
  function curve(x,y,u,v,X,Y,size,ink){
   c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(u,v,X,Y)
   c.lineWidth=size;c.strokeStyle=ink;c.stroke()
@@ -124,11 +143,12 @@ export function preparePlanting(w){
   }
  }
  curve(5,128,374,127,994,128,5,'#aab55a');c.restore()
- const map=new T.CanvasTexture(sheet)
+ const map=new T.CanvasTexture(canvas)
  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  w.materials.canopy=new T.MeshLambertMaterial({map,name:'canopy',alphaTest:.36,vertexColors:true,side:T.DoubleSide})
- const wood=barkTexture()
- w.materials.bark=new T.MeshLambertMaterial({map:wood,name:'bark',vertexColors:true})
+ const wood=barkMaps()
+ w.materials.bark=new T.MeshStandardMaterial({map:wood.map,normalMap:wood.normalMap,
+  normalScale:new T.Vector2(1.15,1.15),roughness:.94,metalness:0,name:'bark',vertexColors:true})
 }
 function limb(w,p,q,r,t,n=6){
  const profile=stemProfile(r,t,n,p.y<0&&n>=10)
@@ -140,6 +160,15 @@ const green=['#7aa364','#6e9f55','#a1bc6a','#5f8d66','#9db85d','#688e54']
 export function broadleaf(w,x,z,H,R,pink,full){
  preparePlanting(w)
  const far=w.name==='天际线'||w.name==='校界'
+ if(w.useInstancedTrees&&!far){
+  const f=w.frame
+  let wx=f.x+f.c*x+f.s*z,wz=f.z-f.s*x+f.c*z
+  if(w.plan){const {x:px0,z:pz0,k:pk}=w.plan;wx=px0+(wx-px0)*pk;wz=pz0+(wz-pz0)*pk}
+  const wy=w.levelY||0
+  ;(w.treeSpecs??=[]).push({x:wx,y:wy,z:wz,H,R,pink:Boolean(pink),full:Boolean(full),yaw:f.a,
+   seed:938331^Math.round(1000*wx)^Math.round(9371*wz)})
+  return
+ }
  const rand=rng(938331^Math.round(1000*x)^Math.round(9371*z))
  const dx=(rand()-.5)*R*.21,dz=(rand()-.5)*R*.19
  const base=new T.Vector3(x,-.035,z),top=new T.Vector3(x+dx,H,z+dz)
@@ -155,7 +184,8 @@ export function broadleaf(w,x,z,H,R,pink,full){
   }
  }
  function tuft(p,r,a){
-  const n=far?5:full?6:5
+  const n=far?5:full?7:6
+  const nc={x:top.x,y:top.y+R*.18,z:top.z,r:R*1.35,blend:.82,ao:.66}
   for(let i=0;i<n;i++){
    const f=i*2.4+a,sz=r*(.92+.39*rand())
    const b=point(p,f,r*(.12+rand()*.19),r*((i/n-.58)*.49+rand()*.18))
@@ -164,7 +194,7 @@ export function broadleaf(w,x,z,H,R,pink,full){
    const light=(.72+rand()*.47)*(.73+i*.089)
    const col=new T.Color(g?'#ede9d8':palette).multiplyScalar(Math.min(g?1.14:1.31,light))
    w.add(far?plane:full&&i%2?spray:folded,b.x,b.y,b.z,sz,sz*(.74+rand()*.28),sz,col,f,
-     'canopy',rot,uv[g?5+Math.floor(rand()*2):Math.floor(rand()*5)])
+     'canopy',rot,uv[g?5+Math.floor(rand()*2):Math.floor(rand()*5)],nc)
   }
  }
  const N=far?6:full?10:8,spin=turn*rand()
@@ -215,9 +245,10 @@ export function plantBed(w,x,y,z,rx,rz,n,kind=8){
      new T.Quaternion().setFromEuler(new T.Euler(-PI*.5,0,0)),uv[9])
   }else{
    const h=(kind===8?.063:.36)*(.67+.66*r())
+   const nc={x:X,y:y-.12,z:Z,r:.45,blend:.68,ao:.86}
    for(let j=0;j<2;j++)
     w.add(plane,X,y+h*.333,Z,h*(1.43+r()),h,h,kind===8?'#97a868':'#fff0ad',a+j*1.63,'canopy',
-     new T.Quaternion().setFromEuler(new T.Euler(-.12-.67*r(),0,.34*r()-.17)),uv[kind])
+     new T.Quaternion().setFromEuler(new T.Euler(-.12-.67*r(),0,.34*r()-.17)),uv[kind],nc)
   }
  }
 }
@@ -225,6 +256,7 @@ export function crown(w,x,y,z,r,h,col){
  preparePlanting(w)
  const trim=h<.12,n=trim?5:11
  const spin=sin(184*x+632*z)*3
+ const nc={x,y:y+h*.22,z,r:Math.max(r,h)*1.25,blend:.78,ao:.68}
  for(let i=0;i<n;i++){
   const a=i*2.4+spin,b=(i+.43)/n
   const reach=(trim?1.54:.76)-.36*b
@@ -232,7 +264,7 @@ export function crown(w,x,y,z,r,h,col){
   tint.multiplyScalar(Math.min(1/Math.max(tint.r,tint.g,tint.b),trim?.45+.23*b:.82+.49*b))
   w.add(trim?plane:folded,x+cos(a)*reach*r,y+(-.28+1.14*b)*h,z+sin(a)*reach*r,
     r*(trim?1.97:1.57),h*(trim?3.25:1.62),r,tint,PI/2-a,'canopy',
-    new T.Quaternion().setFromEuler(new T.Euler(-.08-1.43*b+.31*sin(a*37),0,.4*sin(a))),uv[7])
+    new T.Quaternion().setFromEuler(new T.Euler(-.08-1.43*b+.31*sin(a*37),0,.4*sin(a))),uv[7],nc)
  }
 }
 
@@ -248,6 +280,7 @@ export function shrub(w,x,y,z,rx,ry,rz,col,angle){
  const bloom=tint.r>.62&&size<.33
  const n=size>.85?11:size>.28?7:size>.12?5:4
  const cap=1/Math.max(tint.r,tint.g,tint.b)
+ const nc={x,y:y+ry*.15,z,r:Math.max(rx,ry,rz)*1.2,blend:.76,ao:.70}
  for(let i=0;i<n;i++){
    const t=(i+.3)/n,a=angle+2.4*i,reach=.59-.42*t
    const u=x+cos(a)*reach*rx,v=y+ry*(t-.43),s=z+sin(a)*reach*rz
@@ -256,6 +289,6 @@ export function shrub(w,x,y,z,rx,ry,rz,col,angle){
    const rot=new T.Quaternion().setFromEuler(new T.Euler(-.02-1.47*t,0,.41*sin(a+sway)))
    const leaf=size>.85?(i%5):7
    w.add(size>.28?folded:plane,u,v,s,Math.max(.035,rx)*1.55,ry*1.6,rz*1.61,
-     color,PI/2-a,'canopy',rot,uv[bloom?10:leaf])
+     color,PI/2-a,'canopy',rot,uv[bloom?10:leaf],nc)
  }
 }

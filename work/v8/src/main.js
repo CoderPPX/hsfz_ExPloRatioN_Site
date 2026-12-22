@@ -4,6 +4,7 @@ import {campusShop} from './campusShop.js'
 import {texturesReady} from './surfaceLibrary.js'
 import {daylight} from './daylight.js'
 import {createWaterReflection} from './waterReflect.js'
+import {buildInstancedFoliage} from './foliageInstanced.js'
 import {initTunePanel} from './tunePanel.js'
 import {studentRenderer} from './studentRenderer.js'
 import {duskSky} from './dusk.js'
@@ -36,8 +37,11 @@ function start(){
   let softShadows=true
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(64,1,.13,562)
   const w=new World()
+  w.useInstancedTrees=true
   grounds(w);academic(w);library(w);outer(w);const setChess=chess(w)
   const model=w.finish();w.expand(model);scene.add(model);let show=true;setGymShow(model,show)
+  const foliageStats=buildInstancedFoliage(w,model)
+  console.info('Instanced foliage:',foliageStats)
   const lightField=daylight(model)
   initTunePanel(lightField)
   const students=studentRenderer(scene,model,touch,lightField)

@@ -36,6 +36,9 @@ const uniforms=`
  uniform float vNight,uRain,uDusk,uTime;
  uniform vec4 finishParams,uTone,uGiA,uGiB;
  varying vec3 fieldPos;
+ #ifdef CAMPUS_GRASS_BLADE
+   varying float vBladeH;
+ #endif
 `
 
 // Use the geometric normal + slight view bias to sample the GI volumes.
@@ -112,6 +115,31 @@ const detail=`
  #endif
 `
 
+const leafReliefDetail=`
+ #if defined(USE_NORMALMAP) && defined(STANDARD)
+   vec3 packedLeafRelief=texture2D(normalMap,vNormalMapUv).rgb;
+   roughnessFactor=clamp(roughnessFactor*packedLeafRelief.b,.28,.98);
+   vec2 reliefSlopes=(packedLeafRelief.rg*2.-1.)*normalScale;
+   float reliefNz=sqrt(max(.08,1.-dot(reliefSlopes,reliefSlopes)));
+   normal=normalize(tbn*vec3(reliefSlopes,reliefNz));
+ #else
+   #include <normal_fragment_maps>
+ #endif
+`
+const canopyDetail=`
+ #if defined(USE_NORMALMAP) && defined(STANDARD)
+   vec3 packedLeaf=texture2D(normalMap,vNormalMapUv).rgb;
+   roughnessFactor=clamp(roughnessFactor*packedLeaf.b,.26,.96);
+   vec2 leafSlopes=(packedLeaf.rg*2.-1.)*normalScale;
+   normal=normalize(normalize(vNormal)+(tbn[0]*leafSlopes.x+tbn[1]*leafSlopes.y)*.6);
+ #else
+   #include <normal_fragment_maps>
+ #endif
+`
+const canopyAlphaTest=`
+ diffuseColor.a*=1.+.45*smoothstep(14.,78.,length(cameraPosition-fieldPos));
+ #include <alphatest_fragment>
+`
 const radiance=`
  vec3 nWorld=inverseTransformDirection(normal,viewMatrix);
  float facing=clamp(abs(dot(nWorld,V)),0.,1.);
@@ -134,9 +162,12 @@ const radiance=`
  #ifdef CAMPUS_LEAF
    float backlight=0.;
    #if NUM_DIR_LIGHTS > 0
-     backlight=pow(max(0.,dot(normalize(-vViewPosition),directionalLights[0].direction)),2.);
+     backlight=pow(max(0.,dot(normalize(-vViewPosition),directionalLights[0].direction)),3.);
    #endif
-   allLight+=diffuseColor.rgb*(.115+vec3(.55,.54,.19)*backlight*openness)*(1.-.8*vNight);
+   float leafDay=(1.-.82*vNight)*(1.-.45*uRain);
+   vec3 wrapFill=vec3(.14,.17,.08)*(.35+.65*openness);
+   vec3 sssGlow=vec3(.72,.78,.24)*backlight*openness;
+   allLight+=diffuseColor.rgb*(wrapFill+sssGlow)*leafDay;
  #else
    vec3 image=gloss>.74?vec3(.21,.23,.26)*(.25+.75*openness)*(1.-.82*vNight):campusReflection(fieldPos,R,gloss,openness);
    vec3 baseF=mix(vec3(.039),diffuseColor.rgb,metalWeight);
@@ -243,7 +274,9 @@ export function daylight(model){
  model.traverse(o=>{if(o.isMesh&&(o.material.isMeshStandardMaterial||o.material.isMeshPhongMaterial||o.material.isMeshLambertMaterial))materials.add(o.material)})
  for(const m of materials){
    const n=m.name
-   const leaf=/^(hedge|canopy|leaf|bark)$/.test(n),glass=/[gG]lass|glazing|玻璃|透明篮板/.test(n)
+   const grassBlade=n==='grassBlades'
+   const leaf=/^(hedge|canopy|leaf|bark|grassBlades)$/.test(n),glass=/[gG]lass|glazing|玻璃|透明篮板/.test(n)
+   const canopy=n==='canopy',leafRelief=n==='bark'||n==='hedge',wind=n==='canopy'||n==='leaf'||grassBlade
    const masonry=/stone|plaster|tiles|reeds|mosaic|ceramic|granite|sanded|terrazz|grass|地砖|麻|jindeStone|track/.test(n)
    const metal=/metal|brushed|steel|镀金|保温台/.test(n)
    const exposure=/stone|granite|track|tiles|terrazz|floor|grass|runner|plaster|reeds|ceramic/.test(n)
@@ -251,7 +284,7 @@ export function daylight(model){
    const params=new T.Vector4(glass?.116:metal?.27:masonry?.47:/木纹|地胶/.test(n)?.32:.81,
      leaf?0:n==='grass'?1.18:n==='stone'?.77:masonry?.54:n==='plain'?.23:.12,
      exposure?1:0,glass?.013:metal?.091:masonry?.21:n==='fabric'?.54:.112)
-   const flags=(leaf?'#define CAMPUS_LEAF\n':'')+(glass?'#define CAMPUS_GLASS\n':'')+
+   const flags=(leaf?'#define CAMPUS_LEAF\n':'')+(canopy?'#define CAMPUS_CANOPY\n':'')+(leafRelief?'#define CAMPUS_LEAF_RELIEF\n':'')+(grassBlade?'#define CAMPUS_GRASS_BLADE\n':'')+(wind?'#define CAMPUS_WIND\n':'')+(glass?'#define CAMPUS_GLASS\n':'')+
     (/fabric|床单|silk/.test(n)?'#define CAMPUS_CLOTH\n':'')+(n==='brushed'?'#define CAMPUS_BRUSH\n':'')+(n==='water'?'#define CAMPUS_WATER\n':'')+(n==='mirror'?'#define CAMPUS_MIRROR\n':'')
    // Compose with existing shader hooks (notably the garden pennants).
    const prev=m.onBeforeCompile,oldKey=m.customProgramCacheKey()
@@ -259,16 +292,53 @@ export function daylight(model){
      prev.call(this,program,renderer)
      Object.assign(program.uniforms,common,{finishParams:{value:params}})
      if (fineStone)program.uniforms.microNormals={value:sheet('patinaNR')}
-     program.vertexShader='varying vec3 fieldPos;\n'+program.vertexShader.replace('#include <project_vertex>',`
+     let vs=(wind?'uniform float uTime,uRain;\n':'')+(grassBlade?'#define CAMPUS_GRASS_BLADE\nvarying float vBladeH;\n':'')+'varying vec3 fieldPos;\n'+program.vertexShader
+     if(wind){
+       vs=vs.replace('#include <begin_vertex>',grassBlade?`
+         #include <begin_vertex>
+         vec4 instOrigin=vec4(0.,0.,0.,1.);
+         #ifdef USE_INSTANCING
+           instOrigin=instanceMatrix*instOrigin;
+         #endif
+         vec3 instRoot=(modelMatrix*instOrigin).xyz;
+         float gFade=1.-smoothstep(22.,38.,length(cameraPosition-instRoot));
+         transformed*=gFade;
+         float gWave=sin(uTime*1.55+instRoot.x*.24+instRoot.z*.19)*.65
+                    +sin(uTime*3.1+instRoot.x*.72-instRoot.z*.64)*.35;
+         float gBend=uv.y*uv.y*gFade*(.045+.04*uRain);
+         transformed.x+=gWave*gBend;
+         transformed.z+=(gWave*.65+.25)*gBend;
+         vBladeH=uv.y;
+       `:`
+         #include <begin_vertex>
+         vec4 wLocal=vec4(transformed,1.);
+         #ifdef USE_INSTANCING
+           wLocal=instanceMatrix*wLocal;
+         #endif
+         vec3 wBase=(modelMatrix*wLocal).xyz;
+         float wMask=smoothstep(.18,2.4,wBase.y);
+         float wGust=1.+uRain*.85;
+         float wPhase=wBase.x*.43+wBase.z*.37+wBase.y*.29;
+         transformed.x+=(sin(uTime*1.15+wPhase)*.032+sin(uTime*2.8+wPhase*2.1)*.012)*wMask*wGust;
+         transformed.z+=(cos(uTime*.92+wPhase*1.3)*.024+sin(uTime*2.3+wPhase*1.7)*.009)*wMask*wGust;
+       `)
+     }
+     program.vertexShader=vs.replace('#include <project_vertex>',`
        #include <project_vertex>
-       fieldPos=(modelMatrix*vec4(transformed,1.)).xyz;
+       vec4 fieldLocal=vec4(transformed,1.);
+       #ifdef USE_INSTANCING
+         fieldLocal=instanceMatrix*fieldLocal;
+       #endif
+       fieldPos=(modelMatrix*fieldLocal).xyz;
      `)
-     program.fragmentShader=flags+uniforms+(leaf?'':reflectCampus)+program.fragmentShader
-       .replace('#include <normal_fragment_begin>',surfaceField+(leaf?'':weathering)+'\n#include <normal_fragment_begin>')
-       .replace('#include <normal_fragment_maps>',leaf?'#include <normal_fragment_maps>':detail)
-       .replace('#include <opaque_fragment>',radiance)
+     const grassTint=grassBlade?'diffuseColor.rgb*=mix(vec3(.58,.64,.48),vec3(1.06,1.10,.88),vBladeH);\n':''
+     let fs=flags+uniforms+(leaf?'':reflectCampus)+program.fragmentShader
+       .replace('#include <normal_fragment_begin>',grassTint+surfaceField+(leaf?'':weathering)+'\n#include <normal_fragment_begin>')
+       .replace('#include <normal_fragment_maps>',canopy?canopyDetail:leafRelief?leafReliefDetail:leaf?'#include <normal_fragment_maps>':detail)
+     if(canopy)fs=fs.replace('#include <alphatest_fragment>',canopyAlphaTest)
+     program.fragmentShader=fs.replace('#include <opaque_fragment>',radiance)
    }
-   m.customProgramCacheKey=()=>'shipai-surface-3/'+flags+'/'+oldKey
+   m.customProgramCacheKey=()=>'shipai-surface-5/'+flags+'/'+oldKey
  }
  const update=(v,r,d,t)=>{night.value=+v;rain.value=+r;dusk.value=+d;time.value=t}
  const setWaterReflection=ref=>{
