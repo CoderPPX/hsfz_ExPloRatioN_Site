@@ -32,7 +32,7 @@ const uniforms=`
  uniform sampler2D microNormals;
  uniform sampler2D uWaterReflectTex;
  uniform mat4 uWaterReflectMat;
- uniform float uWaterReflectOn,uMirrorReflectOn;
+ uniform float uWaterReflectOn,uMirrorReflectOn,uInReflectPass;
  uniform float vNight,uRain,uDusk,uTime;
  uniform vec4 finishParams,uTone,uGiA,uGiB;
  varying vec3 fieldPos;
@@ -169,7 +169,12 @@ const radiance=`
    vec3 sssGlow=vec3(.72,.78,.24)*backlight*openness;
    allLight+=diffuseColor.rgb*(wrapFill+sssGlow)*leafDay;
  #else
-   vec3 image=gloss>.74?vec3(.21,.23,.26)*(.25+.75*openness)*(1.-.82*vNight):campusReflection(fieldPos,R,gloss,openness);
+   vec3 image=mix(vec3(.22,.22,.21),vec3(.46,.65,.86),smoothstep(-.1,.65,R.y))*(.25+.75*openness)*(1.-.82*vNight);
+   #if defined(CAMPUS_GLASS) || defined(CAMPUS_WATER) || defined(CAMPUS_MIRROR)
+     if(uInReflectPass<.5)image=campusReflection(fieldPos,R,gloss,openness);
+   #else
+     if(uInReflectPass<.5&&(gloss<.42||metalWeight>.1||wet>.05))image=campusReflection(fieldPos,R,gloss,openness);
+   #endif
    vec3 baseF=mix(vec3(.039),diffuseColor.rgb,metalWeight);
    vec3 fresnel=baseF+(max(vec3(1.-gloss),baseF)-baseF)*edge;
    float response=1.-gloss*.9;
@@ -183,7 +188,76 @@ const radiance=`
    #ifdef CAMPUS_GLASS
      // Low opacity windows retain visibility through the cabin and classrooms.
      float glassReflect=.27+.67*edge;
-     allLight=allLight*.53+image*glassReflect;
+     vec3 baseGlassLight=allLight*.53+image*glassReflect;
+     // Procedural 3D Interior Mapping for opaque vertical exterior windows.
+     float isExtWin=(1.-uInReflectPass)
+       *step(.99,opacity)
+       *(1.-smoothstep(.25,.42,abs(nFace.y)))
+       *smoothstep(.32,.52,openness)
+       *smoothstep(.55,.95,fieldPos.y);
+     if(isExtWin>.01){
+       vec3 rUp=vec3(0.,1.,0.);
+       vec3 rIn=-normalize(vec3(nFace.x,0.,nFace.z));
+       vec3 rRight=normalize(cross(rUp,nFace));
+       vec3 rSize=vec3(3.6,4.05,4.2);
+       vec3 fp=vec3(dot(fieldPos,rRight),fieldPos.y,dot(fieldPos,rIn));
+       vec3 roomId=floor(vec3(fp.x/rSize.x,fp.y/rSize.y,fp.z/rSize.z));
+       vec2 uvW=fract(vec2(fp.x/rSize.x,fp.y/rSize.y));
+       vec3 rd=vec3(dot(-V,rRight),dot(-V,rUp),dot(-V,rIn));
+       vec3 ro=vec3(uvW.x,uvW.y,0.);
+       vec3 rdNorm=vec3(rd.x/rSize.x,rd.y/rSize.y,max(rd.z,.02)/rSize.z);
+       vec3 tWall=vec3(
+         rdNorm.x>0.?(1.-ro.x)/rdNorm.x:rdNorm.x<0.?-ro.x/rdNorm.x:1e4,
+         rdNorm.y>0.?(1.-ro.y)/rdNorm.y:rdNorm.y<0.?-ro.y/rdNorm.y:1e4,
+         (1.-ro.z)/rdNorm.z
+       );
+       float tHit=min(min(tWall.x,tWall.y),tWall.z);
+       vec3 hit=clamp(ro+rdNorm*tHit,0.,1.);
+       float h1=fract(sin(dot(roomId,vec3(127.1,311.7,74.7)))*43758.5453);
+       float h2=fract(sin(dot(roomId,vec3(269.5,183.3,246.1)))*43758.5453);
+       float h3=fract(sin(dot(roomId,vec3(113.5,271.9,124.6)))*43758.5453);
+       vec3 wallCol=mix(vec3(.78,.76,.70),vec3(.68,.75,.74),h1);
+       vec3 ceilCol=vec3(.88,.87,.84);
+       vec3 floorCol=mix(vec3(.34,.32,.28),vec3(.24,.28,.30),h2);
+       vec3 roomCol=wallCol;
+       float emissiveLamp=0.;
+       if(tWall.y<tWall.x&&tWall.y<tWall.z){
+         if(rdNorm.y>0.){
+           roomCol=ceilCol;
+           float stripX=smoothstep(.12,.06,abs(fract(hit.x*2.)-.5));
+           float stripZ=smoothstep(.14,.08,abs(hit.z-.42))+smoothstep(.14,.08,abs(hit.z-.78));
+           emissiveLamp=clamp(stripX*stripZ,0.,1.);
+         }else{
+           roomCol=floorCol*(.88+.24*step(.5,fract(hit.x*4.))*step(.5,fract(hit.z*4.)));
+         }
+       }else{
+         roomCol=mix(wallCol*.64,wallCol,smoothstep(.26,.28,hit.y));
+         if(tWall.z<=tWall.x&&tWall.z<=tWall.y){
+           float panel=smoothstep(.22,.24,hit.x)*smoothstep(.78,.76,hit.x)*smoothstep(.35,.38,hit.y)*smoothstep(.72,.69,hit.y);
+           vec3 panelCol=h2>.55?vec3(.13,.22,.18):vec3(.36,.28,.22);
+           roomCol=mix(roomCol,panelCol,panel*.78);
+         }
+       }
+       float depthFade=exp(-hit.z*1.15);
+       float cornerAO=clamp(.72+.28*min(min(hit.x,1.-hit.x),min(hit.y,1.-hit.y))*4.,.72,1.);
+       float nightAmt=clamp(max(vNight,uDusk*.68),0.,1.);
+       float isLit=step(.42,h3);
+       vec3 lampTint=h2>.45?vec3(1.12,.94,.72):vec3(.88,.96,1.12);
+       vec3 dayRoom=roomCol*(.34+.66*depthFade)*(.75+.25*openness);
+       vec3 nightRoom=mix(roomCol*vec3(.04,.06,.11),roomCol*lampTint*(.55+.45*emissiveLamp*2.2),isLit);
+       nightRoom+=lampTint*emissiveLamp*isLit*1.1;
+       vec3 interior=mix(dayRoom,nightRoom,nightAmt)*cornerAO;
+       float hasBlind=step(.60,h1);
+       float blindDrop=.16+.34*h2;
+       float blindMask=hasBlind*smoothstep(1.-blindDrop-.02,1.-blindDrop+.02,uvW.y);
+       vec3 blindCol=mix(vec3(.72,.70,.64),vec3(.24,.30,.36),nightAmt*(1.-isLit));
+       interior=mix(interior,blindCol*(.68+.32*isLit*nightAmt),blindMask);
+       vec3 winTint=mix(vec3(1.),clamp(diffuseColor.rgb*1.65,.35,1.),.52);
+       float glassF=.08+.88*edge;
+       vec3 extWinLight=mix(interior*winTint,image,glassF);
+       baseGlassLight=mix(baseGlassLight,extWinLight,isExtWin);
+     }
+     allLight=baseGlassLight;
      if(opacity<.99){
        diffuseColor.a=min(.76,opacity+.36*edge);
        allLight+=image*.55;
@@ -260,13 +334,13 @@ export function daylight(model){
  const dirVolume=loadVolume('__DIR_GI_DATA__',[128,255,128,100])
  const fallbackWaterTex=new T.DataTexture(new Uint8Array([0,0,0,255]),1,1)
  fallbackWaterTex.needsUpdate=true
- const waterTex={value:fallbackWaterTex},waterMat={value:new T.Matrix4()},waterOn={value:0},mirrorOn={value:0}
+ const waterTex={value:fallbackWaterTex},waterMat={value:new T.Matrix4()},waterOn={value:0},mirrorOn={value:0},inReflectPass={value:0}
  const night={value:0},rain={value:0},dusk={value:0},time={value:0},reflection={value:1}
  const tone={value:new T.Vector4(1.2,.76,1.02,.92)}
  const giA={value:new T.Vector4(.3,.104,.19,.52)}
  const giB={value:new T.Vector4(1.45,1.14,.68,.58)}
  const common={dayVolume:volume,lampVolume,dirVolume,vNight:night,uRain:rain,uDusk:dusk,uTime:time,
-   uWaterReflectTex:waterTex,uWaterReflectMat:waterMat,uWaterReflectOn:waterOn,uMirrorReflectOn:mirrorOn,
+   uWaterReflectTex:waterTex,uWaterReflectMat:waterMat,uWaterReflectOn:waterOn,uMirrorReflectOn:mirrorOn,uInReflectPass:inReflectPass,
    uTone:tone,uGiA:giA,uGiB:giB,
    erosion:{value:sheet('patina')},microNormals:{value:sheet('plasterNR')},
    campusProbes:{value:sheet('places')},reflectionGain:reflection}
@@ -346,10 +420,13 @@ export function daylight(model){
    waterMat.value=ref.matrix.value
    common.uWaterReflectOn=ref.active
    common.uMirrorReflectOn=ref.mirrorActive
+   common.uInReflectPass=ref.inReflectPass
    waterOn.value=ref.active.value
    mirrorOn.value=ref.mirrorActive.value
+   inReflectPass.value=ref.inReflectPass.value
    Object.defineProperty(waterOn,'value',{get:()=>ref.active.value,set:()=>{}})
    Object.defineProperty(mirrorOn,'value',{get:()=>ref.mirrorActive.value,set:()=>{}})
+   Object.defineProperty(inReflectPass,'value',{get:()=>ref.inReflectPass.value,set:()=>{}})
  }
  return Object.assign(update,{volume,lampVolume,dirVolume,night,rain,reflection,uTone:tone,uGiA:giA,uGiB:giB,setWaterReflection})
 }

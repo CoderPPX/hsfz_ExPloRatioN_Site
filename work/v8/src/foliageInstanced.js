@@ -582,21 +582,57 @@ export function buildInstancedFoliage(w, model) {
       vertexColors: false,
       side: T.DoubleSide,
     })
-    const grassInst = new T.InstancedMesh(grassGeo, grassMat, matrices.length)
-    grassInst.name = '校园 · 实例化草地'
-    grassInst.castShadow = false
-    grassInst.receiveShadow = true
-    grassInst.frustumCulled = false
-
-    const instC = new T.Color()
+    // Bucket tufts into 40m x 40m spatial chunks for per-chunk frustum culling
+    const chunkSize = 40
+    const buckets = new Map()
     for (let i = 0; i < matrices.length; i++) {
-      grassInst.setMatrixAt(i, matrices[i])
-      instC.setRGB(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2])
-      grassInst.setColorAt(i, instC)
+      const m = matrices[i].elements
+      const wx = m[12], wy = m[13], wz = m[14]
+      const key = Math.floor(wx / chunkSize) + ',' + Math.floor(wz / chunkSize)
+      let b = buckets.get(key)
+      if (!b) {
+        b = {
+          indices: [],
+          minX: wx, minY: wy, minZ: wz,
+          maxX: wx, maxY: wy, maxZ: wz,
+        }
+        buckets.set(key, b)
+      } else {
+        if (wx < b.minX) b.minX = wx
+        if (wy < b.minY) b.minY = wy
+        if (wz < b.minZ) b.minZ = wz
+        if (wx > b.maxX) b.maxX = wx
+        if (wy > b.maxY) b.maxY = wy
+        if (wz > b.maxZ) b.maxZ = wz
+      }
+      b.indices.push(i)
     }
-    grassInst.instanceMatrix.needsUpdate = true
-    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true
-    model.add(grassInst)
+
+    const grassGroup = new T.Group()
+    grassGroup.name = '校园 · 实例化草地'
+    const instC = new T.Color()
+    for (const [key, b] of buckets) {
+      const count = b.indices.length
+      const chunkMesh = new T.InstancedMesh(grassGeo, grassMat, count)
+      chunkMesh.name = 'grassBlades_' + key
+      chunkMesh.castShadow = false
+      chunkMesh.receiveShadow = true
+      chunkMesh.frustumCulled = false
+      for (let j = 0; j < count; j++) {
+        const idx = b.indices[j]
+        chunkMesh.setMatrixAt(j, matrices[idx])
+        instC.setRGB(colors[idx * 3], colors[idx * 3 + 1], colors[idx * 3 + 2])
+        chunkMesh.setColorAt(j, instC)
+      }
+      chunkMesh.instanceMatrix.needsUpdate = true
+      if (chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true
+      chunkMesh.userData.cullBox = new T.Box3(
+        new T.Vector3(b.minX - 0.25, b.minY, b.minZ - 0.25),
+        new T.Vector3(b.maxX + 0.25, b.maxY + 0.35, b.maxZ + 0.25)
+      )
+      grassGroup.add(chunkMesh)
+    }
+    model.add(grassGroup)
     grassTuftCount = matrices.length
   }
 

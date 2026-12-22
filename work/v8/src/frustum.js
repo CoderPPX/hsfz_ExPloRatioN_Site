@@ -14,6 +14,7 @@ export function campusCulling(model){
     }
     if(group.children.some(o=>!o.isMesh)||!group.matrixWorld.equals(new T.Matrix4()))continue
     for(const node of group.children){
+      if(node.userData?.cullBox){bounds.push({node,box:node.userData.cullBox});continue}
       if(node.isInstancedMesh||node.frustumCulled===false)continue
       const geo=node.geometry
       // Merged static kits. Moving doors, actors and lifts have their own

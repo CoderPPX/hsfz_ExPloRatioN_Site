@@ -8,10 +8,12 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
   const zMirror = -22.3285
   const waterMeshes = []
   const mirrorMeshes = []
+  const grassMeshes = []
   model.traverse(o => {
     if (!o.isMesh) return
     if (o.material?.name === 'water') waterMeshes.push(o)
     else if (o.material?.name === 'mirror') mirrorMeshes.push(o)
+    else if (o.material?.name === 'grassBlades' || o.name === 'grassBlades') grassMeshes.push(o)
   })
 
   const rt = new T.WebGLRenderTarget(512, 512, {
@@ -24,6 +26,7 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
   const reflectMat = new T.Matrix4()
   const active = { value: 0 }
   const mirrorActive = { value: 0 }
+  const inReflectPass = { value: 0 }
 
   // Reusable temporaries (zero per-frame allocations)
   const dims = new T.Vector2()
@@ -58,12 +61,12 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
     pe[14] = clipVec.w
   }
 
-  function configureMirrorCam(cam) {
+  function configureMirrorCam(cam, maxFar = 1e6) {
     reflectCam.fov = cam.fov
     reflectCam.aspect = cam.aspect
     reflectCam.zoom = cam.zoom
     reflectCam.near = cam.near
-    reflectCam.far = cam.far
+    reflectCam.far = Math.min(cam.far, maxFar)
     reflectCam.up.copy(up)
     reflectCam.lookAt(target)
     reflectCam.updateMatrixWorld(true)
@@ -101,7 +104,9 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
       const prevTarget = renderer.getRenderTarget()
       const prevAutoUpdate = renderer.shadowMap.autoUpdate
       const prevVis = mirrorMeshes.map(m => m.visible)
+      const prevGrassVis = grassMeshes.map(m => m.visible)
       for (let i = 0; i < mirrorMeshes.length; i++) mirrorMeshes[i].visible = false
+      for (let i = 0; i < grassMeshes.length; i++) grassMeshes[i].visible = false
       // Show explorer avatar in the mirror in both 1st-person and 3rd-person views
       const prevAvatarVis = avatar?.root ? avatar.root.visible : false
       if (avatar?.root) avatar.root.visible = true
@@ -118,6 +123,7 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
       sky.position.copy(oldSkyPos)
       if (avatar?.root) avatar.root.visible = prevAvatarVis
       for (let i = 0; i < mirrorMeshes.length; i++) mirrorMeshes[i].visible = prevVis[i]
+      for (let i = 0; i < grassMeshes.length; i++) grassMeshes[i].visible = prevGrassVis[i]
       if (culling) culling.reset()
       active.value = 0
       mirrorActive.value = 1
@@ -126,7 +132,7 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
 
     // Priority 2: Lotus Pond horizontal planar reflection
     mirrorActive.value = 0
-    if (cam.position.y <= yWater + 0.02 || Math.hypot(cam.position.x, cam.position.z) > 78) {
+    if (cam.position.y <= yWater + 0.02 || Math.hypot(cam.position.x, cam.position.z) > 58) {
       active.value = 0
       return
     }
@@ -138,8 +144,9 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
     }
 
     renderer.getDrawingBufferSize(dims)
-    const rw = Math.max(256, dims.x >> 1)
-    const rh = Math.max(256, dims.y >> 1)
+    const scale = Math.min(0.5, 640 / Math.max(1, dims.x))
+    const rw = Math.max(256, (dims.x * scale) | 0)
+    const rh = Math.max(144, (dims.y * scale) | 0)
     if (rt.width !== rw || rt.height !== rh) rt.setSize(rw, rh)
 
     // Mirror camera across y = yWater while preserving a right-handed frame
@@ -150,29 +157,34 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
     up.negate()
     if (Math.abs(fwd.dot(up)) > 0.99) up.set(0, 0, 1)
     target.copy(reflectCam.position).add(fwd)
-    configureMirrorCam(cam)
+    configureMirrorCam(cam, 135)
     if (culling) culling.clip(reflectCam)
     applyObliqueClip(waterNormal, waterPoint)
 
     const prevTarget = renderer.getRenderTarget()
     const prevAutoUpdate = renderer.shadowMap.autoUpdate
     const prevVis = waterMeshes.map(m => m.visible)
+    const prevGrassVis = grassMeshes.map(m => m.visible)
     for (let i = 0; i < waterMeshes.length; i++) waterMeshes[i].visible = false
+    for (let i = 0; i < grassMeshes.length; i++) grassMeshes[i].visible = false
     oldSkyPos.copy(sky.position)
     sky.position.copy(reflectCam.position)
     renderer.shadowMap.autoUpdate = false
+    inReflectPass.value = 1
 
     renderer.setRenderTarget(rt)
     renderer.clear()
     renderer.render(scene, reflectCam)
 
+    inReflectPass.value = 0
     renderer.setRenderTarget(prevTarget)
     renderer.shadowMap.autoUpdate = prevAutoUpdate
     sky.position.copy(oldSkyPos)
     for (let i = 0; i < waterMeshes.length; i++) waterMeshes[i].visible = prevVis[i]
+    for (let i = 0; i < grassMeshes.length; i++) grassMeshes[i].visible = prevGrassVis[i]
     if (culling) culling.reset()
     active.value = 1
   }
 
-  return { texture: { value: rt.texture }, matrix: { value: reflectMat }, active, mirrorActive, update }
+  return { texture: { value: rt.texture }, matrix: { value: reflectMat }, active, mirrorActive, inReflectPass, update }
 }
