@@ -29,14 +29,16 @@ export function studentGeometry(m){
 }
 // All draw calls read one lighting rig. The standalone uniform preview has
 // no scene lights or volume, so retain neutral daylight in that case.
+function makeFallbackVol(rgba){
+  const t=new T.Data3DTexture(new Uint8Array(rgba),1,1,1)
+  t.format=T.RGBAFormat;t.needsUpdate=true;return {value:t}
+}
 function crowdLighting(lightField){
-  let volume=lightField?.volume
-  if(!volume){
-    const neutral=new T.Data3DTexture(new Uint8Array([255,0]),1,1,1)
-    neutral.format=T.RGFormat;neutral.needsUpdate=true;volume={value:neutral}
-  }
+  const volume=lightField?.volume||makeFallbackVol([175,185,195,255])
+  const lampVolume=lightField?.lampVolume||makeFallbackVol([0,0,0,128])
+  const dirVolume=lightField?.dirVolume||makeFallbackVol([128,255,128,100])
   return {
-    ...fabricMaps(),dayVolume:volume,
+    ...fabricMaps(),dayVolume:volume,lampVolume,dirVolume,
     sunDepth:{value:null},sunMatrix:{value:new T.Matrix4()},depthSize:{value:new T.Vector2()},
     sunTone:{value:new T.Vector3(.91,.84,.78)},skyTone:{value:new T.Vector3(.68,.77,.86)},
     sunDir:{value:new T.Vector3(.54,.74,.52).normalize()},
@@ -94,7 +96,7 @@ const fragmentShader=`
 #include <packing>
 ${fabricShader}
 uniform float brightness;
-uniform highp sampler3D dayVolume;
+uniform highp sampler3D dayVolume,lampVolume,dirVolume;
 uniform vec3 sunDir,sunTone,skyTone;
 uniform mat4 sunMatrix;
 uniform sampler2D sunDepth;
@@ -141,12 +143,16 @@ void main(){
    }
  }
  vec3 probe=(wPos*vec3(1.,1.,-1.)+vec3(120.,0.,111.))/vec3(308.,26.,210.);
- vec2 field=texture(dayVolume,probe).rg;
- float open=field.x;
+ vec4 skyTex=texture(dayVolume,probe);
+ vec4 lampTex=texture(lampVolume,probe);
+ vec4 dirTex=texture(dirVolume,probe);
+ float open=skyTex.a;
  float up=sat(.5+.5*n.y);
- vec3 ceiling=field.y*vec3(.93,.885,.81)*(.51+.56*up);
- vec3 ambient=skyTone*mix(vec3(.62,.47,.399),vec3(1.),up)*(.43+.65*open);
- ambient+=vec3(.12,.11,.104)*(1.-open)*(.6+.8*up)+ceiling;
+ vec3 bentDir=normalize(dirTex.rgb*2.-1.+vec3(0.,1e-4,0.));
+ float dirMod=mix(1.,.76+.46*(dot(n,bentDir)*.5+.5),dirTex.a*.75);
+ vec3 skyGI=(skyTex.rgb*skyTex.rgb)*2.0*dirMod;
+ vec3 lampGI=(lampTex.rgb*lampTex.rgb)*1.55;
+ vec3 ambient=skyTone*mix(vec3(.62,.47,.399),vec3(1.),up)*(.26+.38*open)+skyGI*.68+vec3(.04,.042,.045)+lampGI;
  vec3 light=sunTone*sunlight();
  vec3 l=sunDir,h=normalize(l+v);
  float NoV=sat(abs(dot(n,v))),NoL=dot(n,l),facing=sat(dot(n,h));
@@ -177,7 +183,7 @@ void main(){
    float nylon=step(10.5,style);
    float smoothFabric=nylon+step(8.5,style)*(1.-step(9.5,style));
    float shine=mix(.017,.048,smoothFabric);
-   c+=(light+.22*ceiling)*shine*pow(facing,15.+smoothFabric*19.-rough*18.);
+   c+=(light+.22*lampGI)*shine*pow(facing,15.+smoothFabric*19.-rough*18.);
    c+=ambient*(.03+.055*up)*rim*(1.+rough);
  }
  c*=brightness*brightness;

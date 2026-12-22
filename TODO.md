@@ -81,9 +81,20 @@
 - 仅在显式构建目标（如 `cook_assets`）触发，并基于输入文件哈希做增量缓存，不拖慢日常 C++ 增量编译。
 - 职责：MikkTSpace 切线补算、贴图压缩（KTX2 ETC1S / WebP）、分块 AABB 汇总、`Students.bytes`/JSON/实例表 `zstd` 压缩与 `campus.pak` 封包。
 
-### 3. 光照体积烘焙
-- `work/v8/bakeLight.py`（依赖 `numpy`、`scipy`、`embreex`）仅在修改建筑布局时**手动单独触发**。
-- 常规构建与打包直接复用本地缓存或 Release 中的 `work/v8/webSurfaces/indirect.rg.gz`。
+### 3. 光照体积烘焙（Blender Cycles OptiX 双 `RGBA8` 3D GI，Web 与 C++ 共享）
+- 新增离线管线 `tools/exportBakeScene.cjs`（纯 Node 导出无损静态几何与灯具）+ `tools/bakeLightOptix.py`（`blender --background --python`，调用 Cycles OptiX RT Core），仅在修改建筑布局或升级烘焙质量时**手动单独触发**。
+- 将原版单张 `440×52×300 RG8`（`13.1 MB` 显存，单色 19 射线 AO + 无遮挡高斯灯光模糊）升级为**两张 `220×26×150 RGBA8` 3D 纹理**（共 **`6.8 MB`** 显存，WebGL 2 与 OpenGL 4.5 均原生支持硬件三线性插值）：
+  - `skyVolume`（`skyGI.rgba.gz`）：`RGB` 为多反弹彩色天光 GI（平方根感知编码，保留真实 Color Bleeding），`A` 为纯 1-bounce 天空直达可见度 `openness`（专用于雨天遮雨、树叶透光与反射衰减，避免室内被反弹照亮后误判淋雨）。
+  - `lampVolume`（`lampGI.rgba.gz`）：`RGB` 为 Cycles OptiX 真实光线遮挡的彩色室内灯 GI（**零穿墙漏光**，保留各房间真实灯色），`A` 为垂直方向性因子 `upBias`（模拟 L1 垂直球谐立体感）。
+- **双端兼容**：
+  - WebGL 2 端通过 `prepare20.cjs` 内联两张 `.rgba.gz`，`daylight.js` / `avatar.js` / `studentRenderer.js` 同步升级为双 3D 纹理采样 + ACES Filmic 色调映射。
+  - C++ OpenGL 4.5 端可直接复用同一对 `RGBA8` 体积（打包进 `campus.pak`），并预留可选超集导出（完整 L1 球谐 `SH0+SH1` / `RGB9E5` + `zstd`）。
+- **四项零/极低实时开销的离线增强**（后续随 OptiX Blender 管线一次性产出，Web 与 C++ 共用）：
+  1. **方向性 GI / Bent Normal 3D 纹理（`dirVolume`）**：`220×26×150 RGBA8`（3 张总显存 `10.2 MB`，仍低于原版 `13.1 MB`），从 6 面探针顺带提取主入光方向（`RGB`）与方向集中度（`A`），零额外烘焙耗时、运行时仅增 1 次 3D 纹理采样。
+  2. **晴天太阳二次反弹（Sun-Bounce GI）**：在离线 Pass 中单独追踪太阳直射后的间接反弹并叠加进天光间接通道，零实时开销且不影响晴/阴/雨/夜切换。
+  3. **Blender Cycles OptiX 重烘环境反射图集（`places.webp`）**：以 12 机位 HDR 全景 + 离线 GGX 预过滤替换原版低动态截图图集（增大 guard band 防渗色），零实时开销。
+  4. **静态短距接触 AO**：对楼梯、门窗框、柱脚、家具等细碎静态构件烘焙约 `0.5 m` 半径接触暗部至顶点色 / 顶点 `aAO` 通道，零额外纹理采样。
+- **缓存约束**：常规构建与打包直接复用本地缓存或 Release 资产，派生二进制资产不提交到 Git 仓库（原 `work/v8/bakeLight.py` 保留作对照回退）。
 
 ### 4. 目录与分发形态
 - **推荐工程布局**：
@@ -126,7 +137,7 @@
 - [ ] 实现启动时 **Lv.2 Compute Shader** 展开实例表至静态分块 VBO/IBO，以及 CPU 分块 AABB 视锥剔除，跑通完整校园白模/贴图首帧渲染
 
 ### Phase 3：2.1 光照、阴影、天气与学生系统
-- [ ] 解压并上传 `indirect.rg.gz`（`440×52×300` `RG8`）3D Irradiance 光照体积纹理
+- [ ] 解压并上传双 `220×26×150 RGBA8` 3D GI 光照体积（`skyVolume` + `lampVolume`），与 WebGL 2 端共用同一套解码与垂直方向性调制公式（保留对旧 `indirect.rg.gz` 的回退能力）
 - [ ] 实现 PBR 材质着色、太阳 CSM 级联阴影与屏幕空间接触阴影
 - [ ] 复现晴朗、落日、阵雨、雨夜天气系统，天空过渡、雨滴渲染与雨天湿地 SSR
 - [ ] 解析 `Students.bytes` 与 `SchoolDay.json`，实现 1,756 名学生的 `glDrawElementsInstanced` 渲染、LOD 切换与校园寻路/动作播放
@@ -142,6 +153,7 @@
 ### Phase 5：画质拓展与架构演进（后续迭代）
 - [ ] Compute 后处理管线：GTAO、HDR + AgX/ACES 色调映射、Bloom、体积雾、物理大气散射天空
 - [ ] 近景学生 Compute Shader 骨骼蒙皮与可选 GPU 局部剔除
+- [ ] 进阶光照体积：由 `tools/bakeLightOptix.py` 顺带导出 `dirVolume`（方向性 GI / Bent Normal）、太阳二次反弹与可选完整 L1 球谐（SH0+SH1、`RGB9E5` + `zstd`），并重烘 12 机位 HDR GGX 预过滤反射图集 `places.webp` 与静态短距顶点 AO
 - [ ] 引入 glTF 2.0 (`.glb`) 加载（`fastgltf` + `meshoptimizer`），支持高精度建模替换
 - [ ] 按需接入 Jolt Physics（球类运动/自由跳跃/刚体互动）
 - [ ] 按需接入多人联机同步层（复用 `AvatarState`）与可选 Lua 5.4 + `sol2` MOD 脚本支持

@@ -3,6 +3,8 @@ import {campusWater} from './campusWater.js'
 import {campusShop} from './campusShop.js'
 import {texturesReady} from './surfaceLibrary.js'
 import {daylight} from './daylight.js'
+import {createWaterReflection} from './waterReflect.js'
+import {initTunePanel} from './tunePanel.js'
 import {studentRenderer} from './studentRenderer.js'
 import {duskSky} from './dusk.js'
 import {doorSystem} from './terrace.js'
@@ -37,6 +39,7 @@ function start(){
   grounds(w);academic(w);library(w);outer(w);const setChess=chess(w)
   const model=w.finish();w.expand(model);scene.add(model);let show=true;setGymShow(model,show)
   const lightField=daylight(model)
+  initTunePanel(lightField)
   const students=studentRenderer(scene,model,touch,lightField)
   const dividers=model.getObjectByName('食堂 · 隔板与座号')
   let festival=false
@@ -337,6 +340,7 @@ function start(){
     if(k==='KeyF')full()
     if(k==='KeyB')$('sound').click()
     if(k==='KeyH')$('hud').hidden=!$('hud').hidden
+    if(k==='KeyU'){const tp=$('tunePanel');if(tp)tp.hidden=!tp.hidden}
     if(k==='KeyR')travel(0)
     if(['KeyA','KeyD','KeyS','KeyW'].includes(k))interact()
   })
@@ -381,6 +385,8 @@ function start(){
   $('run').onpointerup=$('run').onpointercancel=()=>keys.ShiftLeft=false
   const key=k=>keys[k]?1:0
   const culling=campusCulling(model)
+  const waterReflect=createWaterReflection(renderer,scene,model,sky,culling,avatar)
+  lightField.setWaterReflection(waterReflect)
   let areaTime=0,stepTime=0,frames=0
   function frame(now){
     let dt=Math.max(.0001,Math.min(.08,(now-last)/1000));last=now;t+=dt
@@ -454,6 +460,7 @@ function start(){
     office.tick(dt,cam,!air&&!tab&&!interaction.partner,interaction.seat)
     lightField(night,raining,dusk,t)
     skyRain(dt,cam,raining,night)
+    waterReflect.update(cam)
     if(!renderer.shadowMap.needsUpdate)culling.clip(cam)
     compose(scene,cam,softShadows)
     culling.reset()

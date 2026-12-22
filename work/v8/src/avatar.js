@@ -10,7 +10,15 @@ function explorerSurface(field){
   mat.customProgramCacheKey=()=>probe?'explorer-probe':'explorer-preview'
   mat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,fabricMaps())
-    if(probe)shader.uniforms.dayVolume=probe
+    if(probe){
+      shader.uniforms.dayVolume=probe
+      shader.uniforms.lampVolume=field.lampVolume
+      shader.uniforms.dirVolume=field.dirVolume
+      shader.uniforms.vNight=field.night
+      shader.uniforms.uTone=field.uTone
+      shader.uniforms.uGiA=field.uGiA
+      shader.uniforms.uGiB=field.uGiB
+    }
     const common='varying vec3 vBind,vDown,vField; varying float kind;\n'
     shader.vertexShader='attribute float finish;\n'+common+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -19,7 +27,7 @@ function explorerSurface(field){
       vField=(modelMatrix*vec4(position,1.)).xyz;
       kind=finish;
     `)
-    shader.fragmentShader=common+fabricShader+(probe?'uniform highp sampler3D dayVolume;\n':'')+
+    shader.fragmentShader=common+fabricShader+(probe?'uniform highp sampler3D dayVolume,lampVolume,dirVolume;\nuniform float vNight;\nuniform vec4 uTone,uGiA,uGiB;\n':'')+
       shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec2 uv=vec2(vBind.x+.48*vBind.z,vBind.y+.09*vBind.z);
@@ -69,16 +77,33 @@ function explorerSurface(field){
       `).replace('#include <opaque_fragment>',`
       ${probe?`
         vec3 coord=(vField*vec3(1.,1.,-1.)+vec3(120.,0.,111.))/vec3(308.,26.,210.);
-        vec2 sampleField=texture(dayVolume,coord).rg;
-        outgoingLight+=reflectedLight.indirectDiffuse*(.85*sampleField.r-.69);
-        outgoingLight+=diffuseColor.rgb*(sampleField.g*vec3(.9,.845,.731)+.18*(1.-sampleField.r));
+        vec4 skyTex=texture(dayVolume,coord);
+        vec4 lampTex=texture(lampVolume,coord);
+        vec4 dirTex=texture(dirVolume,coord);
+        vec3 nW=inverseTransformDirection(normal,viewMatrix);
+        vec3 bD=normalize(dirTex.rgb*2.-1.+vec3(0.,1e-4,0.));
+        float dM=mix(1.,uGiB.w+(1.26-uGiB.w)*(dot(nW,bD)*.5+.5),dirTex.a*uGiB.z);
+        vec3 skyGI=(skyTex.rgb*skyTex.rgb)*2.0*dM*mix(1.,uGiA.z,vNight);
+        vec3 lampGI=(lampTex.rgb*lampTex.rgb)*uGiB.x*mix(.65,1.15,vNight);
+        outgoingLight+=reflectedLight.indirectDiffuse*(.40+.60*skyTex.a-.85);
+        outgoingLight+=diffuseColor.rgb*(skyGI*uGiA.x*.85+vec3(uGiA.y,uGiA.y*1.06,uGiA.y*1.12)*mix(1.,.45,vNight)+lampGI);
       `:''}
       if(kind>4.5&&kind<5.5){
         float edge=1.-abs(dot(normal,normalize(vViewPosition)));
         outgoingLight+=(reflectedLight.indirectDiffuse+.13*reflectedLight.directDiffuse)*edge*edge*1.25;
       }
-      vec3 excess=max(vec3(0.),outgoingLight-.61);
-      outgoingLight=min(outgoingLight,vec3(.61))+excess/(1.+2.37*excess);
+      ${probe?`
+        vec3 ax=outgoingLight*uTone.x;
+        vec3 aaces=clamp((ax*(2.51*ax+.03))/(ax*(2.43*ax+.59)+.14),0.,1.);
+        vec3 atm=mix(aaces,outgoingLight/(1.+outgoingLight),uTone.y);
+        atm=clamp((atm-.5)*uTone.z+.5,0.,1.);
+        float alum=dot(atm,vec3(.2126,.7152,.0722));
+        outgoingLight=clamp(mix(vec3(alum),atm,uTone.w),0.,1.);
+      `:`
+        vec3 ax=outgoingLight*1.2;
+        vec3 aaces=clamp((ax*(2.51*ax+.03))/(ax*(2.43*ax+.59)+.14),0.,1.);
+        outgoingLight=mix(aaces,outgoingLight/(1.+outgoingLight),.76);
+      `}
       #include <opaque_fragment>
       `)
   }

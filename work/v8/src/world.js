@@ -24,10 +24,11 @@ export class World {
     this.parts={};this.obstacles=[];this.seats=[];this.materials={};this.labs=[];this.slopes=[]
     // Layout stream after the legacy canvas passes. Keep it independent of image resolution.
     this.seed=879034757
-    for(const name of ['light','leaf','water']){
+    for(const name of ['light','leaf','water','mirror']){
       const opts={vertexColors:true,name}
       this.materials[name]=name==='light'?new T.MeshBasicMaterial(opts):name==='leaf'?
-        new T.MeshLambertMaterial({...opts,side:T.DoubleSide}):new T.MeshStandardMaterial({...opts,roughness:.135})
+        new T.MeshLambertMaterial({...opts,side:T.DoubleSide}):name==='mirror'?
+        new T.MeshStandardMaterial({...opts,roughness:.04,metalness:.95}):new T.MeshStandardMaterial({...opts,roughness:.135})
     }
     this.scales=finishes(this.materials);this.group('场地')
     this.labels=new Map();this.newAtlas()
