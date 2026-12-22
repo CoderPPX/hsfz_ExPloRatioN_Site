@@ -1,0 +1,147 @@
+# TODO · 聚清漫游 C++17 重写技术方案与实施计划
+
+本方案面向 **Windows 10+ (x64) / Linux (x64)**，目标是在保持**二进制轻量、高开发效率、兼顾核显（iGPU）流畅度**的前提下，完整复现 **2.1 单机版** 并为未来画质升级与多人联机预留清晰边界。工程约束见 [AGENTS.md](AGENTS.md)。
+
+---
+
+## 一、技术栈总览
+
+全部 C++ 第三方依赖均 vendored 至 `thirdparty/`，删除各自 `.git` 与测试/文档/示例，由顶层 Git 仓库统一管理。
+
+| 模块 | 选型 | 说明 |
+| --- | --- | --- |
+| **语言与构建** | **C++17 + CMake**（推荐 Ninja） | 优先使用 C++17 STL 与 SDL3 跨平台能力 |
+| **窗口 / 输入 / IME** | **SDL3** | 高 DPI、Wayland/Win10 支持、中文输入法（IME）、跨平台路径与文件辅助 |
+| **图形渲染** | **OpenGL 4.5 Core (DSA) + GLAD2** | 不引入第三方 RHI；薄封装 6 个 RAII 类并严格隔离在 `renderer/` 内；开启 `glDebugMessageCallback` |
+| **UI 界面** | **Dear ImGui** | 直接使用官方 `imgui_impl_sdl3` + `imgui_impl_opengl3` 后端；**桌面端优先加载系统自带中文字体** |
+| **数学库** | **GLM** | 向量、矩阵、四元数计算 |
+| **音频** | **miniaudio** | 单头文件，跨平台音频输出与程序化环境音/音效合成 |
+| **数据解析** | **nlohmann/json** | 解析 `CampusData.json`、`SchoolDay.json` 与数据驱动配置 |
+| **压缩归档** | **zstd** | `campus.pak`、实例表与学生数据的快速压缩/解压 |
+| **贴图编解码** | **KTX2 ETC1S (`basis_universal`) / WebP (`libwebp`) + `stb_image`** | 紧凑贴图方案，编解码内置于工程，免装外部 CLI 工具 |
+| **切线计算** | **MikkTSpace** | 离线打包阶段补算精确切线（后续若接入 `.glb` 再按需补 `fastgltf` + `meshoptimizer`） |
+
+---
+
+## 二、渲染管线设计（Lv.2 + 渐进画质拓展）
+
+### 1. Lv.2 几何生成与剔除管线
+- **存储形态**：磁盘仅保存基础图元模板（立方体、平面、圆柱、圆角板、折面叶片等）与紧凑实例描述表（图元 ID、材质 ID、变换、颜色、UV 矩形、所属分块），大幅压缩包体。
+- **启动时 Compute 展开**：程序启动时执行**一次** Compute Shader，将图元实例并行展开写入静态分块 VBO/IBO（无每帧同步、无全局原子争用、不干扰阴影与透明 Pass，对核显友好）。
+- **运行时常规绘制**：
+  - 按楼栋/楼层/教室分块记录 AABB，每帧由 **CPU 执行视锥粗剔除**；
+  - 静态分块使用普通 `glDrawElements`；
+  - 1,756 名学生及高重复小物件使用 `glDrawElementsInstanced`；
+  - 启用 `glClipControl` **Reverse-Z**（浮点深度 `[1, 0]`）消除大跨度校园远景 Z-fighting，并在调用 ImGui 渲染前切回默认深度范围与 sRGB 状态；
+  - 支持 GLSL 简易 `#include` 与文件监听热重载。
+
+### 2. 2.1 画质基线
+- **材质与贴图**：PBR 基础材质 + KTX2 ETC1S / WebP 贴图（保留无损/高质源导出并在打包阶段转码）+ MikkTSpace 切线法线。
+- **间接光照**：直接复用 `440×52×300` `RG8` 3D Irradiance 光照体积纹理（`indirect.rg.gz` 解压后上传 `GL_RG8` 3D 纹理）。
+- **阴影与天气**：太阳 CSM 级联阴影 + 屏幕空间接触阴影 + 晴朗/落日/阵雨/雨夜过渡 + 雨天湿地屏幕空间倒影（SSR）。
+
+### 3. 未来画质拓展路线
+- Compute 后处理管线平滑叠加：**GTAO** 环境光遮蔽、**HDR + AgX/ACES** 色调映射、**Bloom**、体积雾、物理大气散射天空；
+- 动态角色增强：近景学生 Compute Shader 骨骼蒙皮 + LOD 自动切换；
+- 模型管线升级：后续需要高精度楼宇时，引入 **glTF 2.0 (`.glb`)** 与程序化导出资产混用。
+
+---
+
+## 三、物理、配置与联机预留
+
+### 1. 物理与碰撞
+- 抽象极薄的 `PhysicsWorld` 接口（暴露 `movePlayer`、`raycast`、`updateDoor`、`updateLift` 等方法）。
+- **v0.1 实现**：直接移植原版 `work/v8/ShipaiUnity/Assets/Scripts/CampusMotion.cs` 与 `SchoolDoors.cs`：
+  - `8m×8m` 空间哈希网格存储 2.5D OBB 碰撞盒（含 100 扇可开关教室门与 50 扇阳台门动态更新）；
+  - 楼层/楼梯/坡道/状元桥解析高度函数（单步高差限制防穿层）；
+  - 第三人称相机防穿墙使用同一批 OBB 做 Slab 射线求交。
+- **v0.2 扩展预留**：若未来加入球类运动、自由跳跃坠落或刚体互动，将底层实现平滑替换为 **Jolt Physics**（使用 `CharacterVirtual` 处理楼梯与斜坡），上层代码几乎零改动。
+
+### 2. 数据驱动与脚本预留
+- 188 个机位、26 个足迹地点、班级门牌、对话文本、商品清单与天气参数均以 **JSON 配置驱动**并支持开发期热重载。
+- 初期不引入脚本语言（彩蛋状态机用纯 C++ 实现，保持轻量与高可调试性）；未来有校友 MOD 或热更新剧情需求时再按需接入 **Lua 5.4 + `sol2`**。
+
+### 3. 多人联机预留
+- 抽象统一的 `AvatarState`（位置、朝向、动作姿态、状态标记、气泡文本）与角色控制器接口。
+- v0.1 仅由本地输入与学生 AI 驱动；v0.2 可在不改动场景与渲染主体的前提下接入网络同步层。
+
+---
+
+## 四、资产工具链与分发形态
+
+### 1. 上游导出（保留 Node.js + Headless Chrome）
+- 保留 `work/package.json` 的 3 个 npm 包（`three`、`esbuild`、`playwright-core`），调用本机 Chrome/Chromium 无头导出。
+- 改造 `work/v8/src/world.js` 与 `work/v8/export.js`：
+  - 截获 `World::add()` 输出 **Lv.2 基础图元模板 + 紧凑实例表**，而非展开后的 551 万顶点；
+  - 去掉面向 Unity 左手系的 Z 轴取反与三角形绕序翻转，保持 OpenGL 右手系一致；
+  - 同时导出贴图、材质表、`CampusData.json`、`SchoolDay.json` 与 `Students.bytes`。
+
+### 2. C++ 资产打包器（`shipaiCooker`）
+- 与客户端位于同一 CMake 工程，共享 `common/AssetFormat.hpp` 二进制结构体与版本号定义。
+- 仅在显式构建目标（如 `cook_assets`）触发，并基于输入文件哈希做增量缓存，不拖慢日常 C++ 增量编译。
+- 职责：MikkTSpace 切线补算、贴图压缩（KTX2 ETC1S / WebP）、分块 AABB 汇总、`Students.bytes`/JSON/实例表 `zstd` 压缩与 `campus.pak` 封包。
+
+### 3. 光照体积烘焙
+- `work/v8/bakeLight.py`（依赖 `numpy`、`scipy`、`embreex`）仅在修改建筑布局时**手动单独触发**。
+- 常规构建与打包直接复用本地缓存或 Release 中的 `work/v8/webSurfaces/indirect.rg.gz`。
+
+### 4. 目录与分发形态
+- **推荐工程布局**：
+  ```text
+  common/
+    AssetFormat.hpp       # 客户端与 shipaiCooker 共享的二进制格式定义
+  renderer/               # OpenGL 4.5 DSA 封装与 GLSL 着色器（GL 头文件严格隔离在此）
+  engine/                 # 窗口、输入、资源包加载、场景、物理、学生、交互、音频、HUD
+  tools/
+    cooker/               # shipaiCooker (C++17)
+    cook.mjs              # 跨平台资产导出与增量打包编排脚本
+  thirdparty/             # vendored 第三方源码（无 .git / tests / docs / examples）
+  ```
+- **三种运行/分发形态（预计发布总包 ~25–35 MB）**：
+  1. **开发期**：直接读取散装输出目录，支持 Shader 与 JSON 热重载；
+  2. **标准发布（默认）**：`shipai(.exe)`（~2–3 MB）+ `campus.pak`（~22–32 MB）；
+  3. **单文件绿色版（按需）**：`campus.pak` 末尾写入固定 16 字节 Footer（`magic[8] + uint64_t pakSize`），使用 `cat` / `copy /b` 将 Pak 拼接至可执行文件尾部，启动时自动探测并按偏移读取。
+
+---
+
+## 五、分阶段实施清单
+
+### Phase 0：工程骨架与依赖落位
+- [ ] 建立目录骨架：`common/`、`renderer/`、`engine/`、`tools/cooker/`、`thirdparty/`
+- [ ] 拉取并裁剪第三方源码到 `thirdparty/`（SDL3、GLAD2、GLM、Dear ImGui、miniaudio、nlohmann/json、zstd、stb_image、MikkTSpace、`basis_universal`/`libwebp`），删除各自 `.git`、测试、文档与示例
+- [ ] 编写顶层 `CMakeLists.txt`（严格限定 C++17，Win10+ / Linux x64 双平台编译 `shipai` 与 `shipaiCooker`，默认不触发资产导出）
+- [ ] 实现基础日志、断言、Qt CamelCase 风格约定与 `campus.pak` 三级路径探测（散装目录 → 同目录 Pak → 可执行文件尾部 16 B Footer）
+
+### Phase 1：Lv.2 资产导出与 `shipaiCooker`
+- [ ] 设计 `common/AssetFormat.hpp`（图元模板、Lv.2 实例记录、材质表、分块 AABB、Pak 目录索引与 Footer 结构体）
+- [ ] 改造 `work/v8/src/world.js` 与 `work/v8/export.js`，导出 OpenGL 右手系的 Lv.2 图元/实例表、材质表与 Canvas 生成贴图
+- [ ] 实现 `tools/cooker/`：校验导出数据、MikkTSpace 切线补算、KTX2 ETC1S / WebP 贴图压缩、`Students.bytes` 与 JSON 打包、`zstd` 写入 `campus.pak`
+- [ ] 编写跨平台增量编排脚本 `tools/cook.mjs`（按哈希跳过未变更步骤，复用缓存/Release 的 `indirect.rg.gz`），并在 CMake 中挂载独立的 `cook_assets` 目标
+
+### Phase 2：OpenGL 4.5 DSA 封装、SDL3 + ImGui 与首帧出图
+- [ ] 在 `renderer/` 内实现 6 个极薄 RAII 类：`Buffer`、`Texture`、`Shader`（支持 `#include` 与热重载）、`Framebuffer`、`VertexArray`、`PipelineState`
+- [ ] 接入 SDL3 窗口、输入、中文 IME、高 DPI 与 `glDebugMessageCallback` 调试回调
+- [ ] 接入 Dear ImGui 官方 `imgui_impl_sdl3` + `imgui_impl_opengl3` 后端，实现 Windows/Linux 系统自带中文字体自动探测与加载
+- [ ] 启用 Reverse-Z（`glClipControl`），确保 ImGui 渲染前正确切换深度范围与 sRGB 状态
+- [ ] 实现启动时 **Lv.2 Compute Shader** 展开实例表至静态分块 VBO/IBO，以及 CPU 分块 AABB 视锥剔除，跑通完整校园白模/贴图首帧渲染
+
+### Phase 3：2.1 光照、阴影、天气与学生系统
+- [ ] 解压并上传 `indirect.rg.gz`（`440×52×300` `RG8`）3D Irradiance 光照体积纹理
+- [ ] 实现 PBR 材质着色、太阳 CSM 级联阴影与屏幕空间接触阴影
+- [ ] 复现晴朗、落日、阵雨、雨夜天气系统，天空过渡、雨滴渲染与雨天湿地 SSR
+- [ ] 解析 `Students.bytes` 与 `SchoolDay.json`，实现 1,756 名学生的 `glDrawElementsInstanced` 渲染、LOD 切换与校园寻路/动作播放
+
+### Phase 4：物理、完整 2.1 单机交互与 HUD
+- [ ] 抽象 `PhysicsWorld` 接口并移植 `CampusMotion.cs`（`8m×8m` 空间哈希 2.5D OBB、楼层/楼梯/状元桥高度函数、相机防穿墙）
+- [ ] 移植 `SchoolDoors.cs`（100 扇教室门与 50 扇阳台门动态开关与碰撞更新）、观光电梯与 4,428 个座位坐起逻辑
+- [ ] 抽象统一 `AvatarState` 与角色控制器（本地驱动，预留联机同步接口）
+- [ ] 复现 2.1 单机全部交互：第一/三人称切换、188 机位、26 地点小地图、楼层图、东南小办公室周练卷与年级广播台、东 503 一体机、饮水机接水、小卖部选品刷卡、同学打招呼对话、礼堂演出/食堂隔板/棋艺社/毕业长联切换
+- [ ] 接入 `miniaudio` 程序化环境音与基础交互音效
+- [ ] 验证 Windows 10+ / Linux x64 独立构建与打包（双文件与尾部拼接单文件形态）
+
+### Phase 5：画质拓展与架构演进（后续迭代）
+- [ ] Compute 后处理管线：GTAO、HDR + AgX/ACES 色调映射、Bloom、体积雾、物理大气散射天空
+- [ ] 近景学生 Compute Shader 骨骼蒙皮与可选 GPU 局部剔除
+- [ ] 引入 glTF 2.0 (`.glb`) 加载（`fastgltf` + `meshoptimizer`），支持高精度建模替换
+- [ ] 按需接入 Jolt Physics（球类运动/自由跳跃/刚体互动）
+- [ ] 按需接入多人联机同步层（复用 `AvatarState`）与可选 Lua 5.4 + `sol2` MOD 脚本支持
