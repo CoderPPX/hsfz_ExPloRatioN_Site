@@ -168,7 +168,7 @@ export function international(w){
  })
  function floor(j,y,top){
    w.group('奥翔楼 · '+['毕业墙与 iStudy','国际部课室','讲学厅与办公室'][j])
-   const h=top-y
+   const h=(j<2?top-.216:top)-y
    function plate(x1,x2,z1,z2){b((x1+x2)/2,y-.108,(z1+z2)/2,x2-x1,.216,z2-z1,'#e2dcce','floor')}
    plate(-18,57,-2,7);plate(-18,-6.45,-7,-2);plate(.5,57,-7,-2)
    if(!j)plate(-6.45,.5,-7,-2)
