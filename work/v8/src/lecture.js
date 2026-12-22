@@ -66,7 +66,7 @@ export function lecture(w,s){
       b(10.26*t,10.04,0,.042,1.233,1.38,'#41525a','glass')
       strip(10.3*t,10.041,0,.061,.049,1.37)
       strip(10.3*t,10.041,.179,.061,1.247,.056)
-      b(0,4.27,10.39*t,19.98,8.54,.22,white,'ceramic')
+      b(0,(entry+8.54)*.5,10.39*t,19.98,8.54-entry,.22,white,'ceramic')
       hit(0,4.27,10.39*t,19.98,8.54,.22)
     }
   }
@@ -92,8 +92,9 @@ export function lecture(w,s){
     // Build a real opening into each wall instead of backing the glazing
     // with an opaque slab. The two doors share the same unobstructed axis.
     const wall=(a,d,l,h)=>{
-      b(t*9.89,(l+h)*.5,(a+d)*.5,.22,h-l,d-a,cream,'ceramic')
-      b(t*9.762,(l+h)*.5,(a+d)*.5,.042,h-l,d-a,'#ecdac5')
+      const b0=Math.max(l,entry)
+      b(t*9.89,(b0+h)*.5,(a+d)*.5,.22,h-b0,d-a,cream,'ceramic')
+      b(t*9.762,(b0+h)*.5,(a+d)*.5,.042,h-b0,d-a,'#ecdac5')
     }
     const pane=(a,d,l,h,n,m)=>{
       b(t*9.897,(l+h)/2,(a+d)/2,.018,h-l,d-a,'#8bb7c8','glazing')
@@ -115,7 +116,7 @@ export function lecture(w,s){
     }
     for(const [a,d] of [[-4.43,-3.97],[-.36,.19],[3.837,4.285],[6.715,10.38]]){
       wall(a,d,0,8.57)
-      if(a<5)b(9.664*t,4.37,(a+d)/2,.196,8.13,d-a,'#e7d2b7')
+      if(a<5)b(9.64*t,4.37,(a+d)/2,.196,8.13,d-a,'#e7d2b7')
     }
     wall(4.285,6.715,2.917,4.4);pane(4.285,6.715,4.4,8.01,2,3)
     wall(4.285,6.715,8.01,8.57)
@@ -135,7 +136,7 @@ export function lecture(w,s){
       b(t*(d-.2),h/2,5.5,.4,h,3.6,'#bbb4a8','granite')
       b(t*(d-.042),h+.002,5.5,.051,.006,3.595,'#e9e0cd')
     }
-    b(t*10.17,entry/2,5.5,.46,entry,3.6,'#cbbeaf','granite')
+    b(t*10.2,entry/2,5.5,.4,entry,3.6,'#cbbeaf','granite')
     for(const k of both){
       const v=5.5+k*1.124,u=t*(south && k>0 ? 9.25 : 10.546)
       b(t*9.887,1.68,v+k*.051,.329,2.56,.099,wood,'oak')

@@ -68,7 +68,7 @@ export function outer(w) {
       // Use separate lane and grass surfaces so the overhead view stays stable.
       for (const s of sides) {
         w.cyl(0,.018,42*s,36.56,36.56,.053,'#869957',96,'grass');
-        for(const [r,width,col] of [[40.23,7.42,'#bd584e'],[44.72,1.58,'#568981']]) {
+        for(const [r,width,col] of [[40.23,7.42,'#bd584e'],[44.725,1.57,'#568981']]) {
           b(s*r,.021,0,width,.055,84,col,0,'track');
           for(let j=0;j<48;j++) {
             const a=(s<0?H:-H)+PI*(j+.5)/48;
@@ -149,10 +149,10 @@ export function outer(w) {
       }
       // Concrete terraces with a raised central press box and shallow ribbed canopy
       w.group('田径场看台');
-      wall(52.4,.69,0,10.6,1.38,83,'#e4dfd6',0,'tiles');
+      wall(51.9375,.69,0,9.675,1.38,83,'#e4dfd6',0,'tiles');
       for(let j=0;j<10;j++){
         let x=48.7+j*.85,y=1.55+j*.34;
-        wall(x,y/2,0,.852,y,83,j%2?'#87aba1':'#97bfb2');
+        wall(x,(1.38+y)/2,0,.85,y-1.38,83,j%2?'#87aba1':'#97bfb2');
         for(const s of sides) {
           // Inlaid yellow H on the left bank seen from the infield.
           const pos=-26.5+2.81*s
@@ -178,7 +178,7 @@ export function outer(w) {
           b(x+.193,y+.104,15.89*s,.4,.237,1.17,'#d2cbb8')
         }
       }
-      wall(57.19,2.55,0,1.55,5.1,83,'#c4c6c1');
+      wall(57.37,2.55,0,1.19,5.1,83,'#c4c6c1');
       for(const s of sides) {
         for(let j=0;j<4;j++) {
           const z=s*(10.3*j+.024);
@@ -245,7 +245,7 @@ export function outer(w) {
       pane(54.66,6.39,-37.9,.27,.95,5.7,glass)
       b(56.65,7.33,-37.9,4.54,.19,6.83,W)
       for(const s of sides) {
-        b(57.83,3,27*s,.27,3.3,21,porcelain);
+        b(57.865,3,27*s,.27,3.3,21,porcelain);
         pane(57.99,2.6,s*27,.16,1.7,20);
         across(7,3,t=>b(58.11,2.6,27*s+t,.15,1.85,.16,W));
       }
@@ -477,9 +477,9 @@ export function outer(w) {
         wall(18.57*s,19.55,0,.36,15.3,69,brick,0,'tiles')
         wall(0,19.55,34.32*s,36.81,15.3,.36,brick,0,'tiles')
       }
-      for(const s of sides)ends(s,(x,d)=>tile(x,1.06,s*30.63,d,2.1,8.09,'#8c7870'))
+      for(const s of sides)ends(s,(x,d)=>tile(x,1.06,s*30.63,d+.04,2.1,8.09,'#8c7870'))
       tile(-18.65,1.06,0,.5,2.1,53.18,'#8c7870')
-      piers(53.18,(z,d)=>tile(18.65,1.06,z,.5,2.1,d,'#8c7870'))
+      piers(53.18,(z,d)=>tile(18.65,1.06,z,.5,2.1,d+.04,'#8c7870'))
       b(0,27.25,0,38,.29,69.5,W);
       // Wide silver barrel roof with a regular standing seam rhythm
       for(let i=-6;i<=6;i++){

@@ -67,7 +67,7 @@ export function sportsFoyer(w) {
     const z=4-i*8.44,y=g+i*rise
     for(let j=0;j<24;j++){
       const t=z-(j+.5)*6.64/24,h=y+rise*(j+1)/24
-      b(mid,h-.166,t,3.42,.332,.281,'#aaa69c','granite')
+      b(mid,h-.187,t,3.42,.29,.281,'#aaa69c','granite')
       b(mid,h-.021,t,3.422,.042,.281,'#e1d8ca','granite')
       b(mid,h-.013,t+.133,3.409,.029,.038,'#f5c663')
       b(mid,h+.002,t+.077,3.34,.005,.024,'#655952')

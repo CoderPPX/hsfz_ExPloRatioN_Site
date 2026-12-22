@@ -613,8 +613,8 @@ export function grounds(w){
     w.at(r*sin(a),r*cos(a)-27,a,()=>{
       w.box(0,h*.5,0,width,h,22,w.pick(['#b6b6b7','#c3b5a8','#b4c2ce','#bdbfc2']))
       w.box(0,h+1,0,width*.77,3,15,'#92a7ae')
-      for(let k=3;k<h;k+=4.35)w.box(0,k,-11.1,width*.96,2.31,.2,'#65839b')
-      for(let j=-1;j<=1;j++)w.box(j*width*.34,h*.5,-11.38,width*.067,h,.76,'#e6d7c6')
+      for(let k=3;k<h;k+=4.35)w.box(0,k,-11.18,width*.96,2.31,.28,'#65839b')
+      for(let j=-1;j<=1;j++)w.box(j*width*.34,h*.5,-11.42,width*.067,h,.68,'#e6d7c6')
     })
   }
 }

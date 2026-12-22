@@ -96,13 +96,13 @@ function tower(w,wing,s) {
   box(.095,(roof+foot)/2,centre,.19,roof-foot,depth,cream,'ceramic')
   box(width-.095,roof/2,(inner+run)/2,.19,roof,run-inner,cream,'ceramic')
   if(!southEnd)lowerNorth(w,s)
-  box(C,roof-.094,centre,width,.187,depth,cream,'tiles')
+  box(C,roof-.094,centre,width-.34,.187,depth,cream,'tiles')
   hit(C,roof-.094,centre,width,.187,depth)
   box(C,roof+.151,centre,width,.302,depth,'#c6a17a','tiles')
   box(C,roof+.345,centre,width,.096,depth,cream)
 
   function slab(y,v,d) {
-    box(C,y-.13,v,width,.26,d,'#e4ebe5','floor')
+    box(C,y-.13,v,width-.34,.26,d,'#e4ebe5','floor')
     hit(C,y-.13,v,width,.26,d)
     box(C,y+.004,v,width-.12,.01,d-.01,'#b2d3d8','runner')
   }
@@ -126,7 +126,7 @@ function tower(w,wing,s) {
     slope(side,at(.5)+.063,.042,.226,len-.108,angle,'#81918d','granite')
     for(let i=0;i<steps;i++){
       const t=(i+.5)/steps, v=run*t, y=at(t)
-      box(u,y-.111,v,span,.223,tread,'#b5b4aa','granite')
+      box(u,y-.1325,v,span,.181,tread,'#b5b4aa','granite')
       box(u,y-.021,v,span+.015,.042,tread+.012,'#eee9db','granite')
       box(u,y+.003,v-dir*(tread/2-.04),span-.064,.006,.044,i===0||i===steps-1?brass:'#777d7b')
       hit(u,y-.258,v,span,.127,tread)
@@ -241,7 +241,7 @@ function lowerNorth(w,s){
     // The stepped cheek is clad in the same narrow tiles as the arcade wall.
     for(let i=0;i<count;i++){
       const v=-lowerRun+(i+.5)*step,y=height(v)
-      w.box(0,y-.121,v,2.222,.241,step,'#c3bdb1',0,'granite')
+      w.box(0,y-.142,v,2.222,.2,step,'#c3bdb1',0,'granite')
       w.box(0,y-.021,v,2.238,.042,step+.007,'#eeeadd',0,'granite')
       w.box(0,y+.002,v-step/2+.041,2.165,.006,.036,'#858177')
       w.box(-s*1.038,(y-.041)/2,v,.143,y-.041,step,'#e0e5df',0,'ceramic')
