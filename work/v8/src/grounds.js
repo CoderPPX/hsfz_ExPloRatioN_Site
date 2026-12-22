@@ -569,7 +569,9 @@ export function grounds(w){
     for(let j=0;j<3;j++)palm(w,s*52,11+j*9,7.5)
   }
   for(let z of [-22.9,8.22,40.23])for(let i=0;i<8;i++)tree(w,104+10*i,z,3.3,i%3===0,false)
-  for(let j=-5;j<=5;j++)if(j!==0)tree(w,Math.abs(j)===3?9.17*j:10*j,j<0&&j>-5?-62.54:-63.6,2.98,false,false)
+  // Removed non-existent trees along the East/West Lecture Hall line beside the running track;
+  // advance layout RNG (10 trees * 26 draws each) to keep downstream placement deterministic.
+  for(let j=0;j<260;j++)w.rand()
   for(let t of [-58,-44,-7,1,21,36,68])tree(w,80,t,4.23,t===-44)
   for(let i=0;i<8;i++)tree(w,-125,25-9*i,4.8,false,false)
   for(let i=0;i<7;i++)tree(w,-89+i*13,118,3.2,false,false)
