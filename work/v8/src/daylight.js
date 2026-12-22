@@ -59,31 +59,58 @@ const surfaceField=`
  float nearDetail=1.-smoothstep(7.,29.,length(cameraPosition-fieldPos));
  vec3 shape=abs(nFace);
  vec2 planeUV=shape.y>.67?fieldPos.xz:vec2(shape.x>.67?fieldPos.z:fieldPos.x,fieldPos.y);
- float wet=0.,stain=0.;
+ float wet=0.,stain=0.,puddle=0.;
  float gloss=finishParams.x;
+`
+const antiTileMap=`
+ #ifdef USE_MAP
+   vec4 sampledDiffuseColor=texture2D(map,vMapUv);
+   vec2 atUv=(mat2(.7986,-.6018,.6018,.7986)*vMapUv)*.41+vec2(.37,.61);
+   vec4 sampledAlt=texture2D(map,atUv);
+   float atMask=texture2D(erosion,fieldPos.xz*.045+fieldPos.xy*.025).g;
+   sampledDiffuseColor=mix(sampledDiffuseColor,sampledAlt,smoothstep(.30,.72,atMask)*.52);
+   #ifdef DECODE_VIDEO_TEXTURE
+     sampledDiffuseColor=sRGBTransferEOTF(sampledDiffuseColor);
+   #endif
+   diffuseColor*=sampledDiffuseColor;
+ #endif
 `
 const weathering=`
  // Two independent scales and orientation anchor weathering in the world.
  // Only upward exposed surfaces accumulate water. Vertical surfaces have
- // softer streaks and a slightly discoloured, splash-worn foot.
+ // softer streaks, rain drip marks and an organic splash-worn base.
  vec3 aging=texture2D(erosion,planeUV*vec2(.159,.119)+.02).rgb;
+ vec3 macro=texture2D(erosion,planeUV*vec2(.037,.031)+.17).rgb;
  vec3 speck=texture2D(microNormals,planeUV*.74).rgb;
  float mask=aging.g-.465;
+ float macroShift=(macro.r-.5)*.11*clamp(finishParams.y,0.,1.);
+ diffuseColor.rgb*=vec3(1.+macroShift*1.12,1.+macroShift*.94,1.-macroShift*.48);
  float up=smoothstep(.56,.96,nFace.y);
- float splash=(1.-smoothstep(.05,.52,mod(fieldPos.y+.035,4.05)))*(1.-abs(nFace.y));
+ float groundBand=(1.-smoothstep(.04,.58,fieldPos.y))*(1.-abs(nFace.y));
+ float splash=(1.-smoothstep(.04,.50,mod(fieldPos.y+.035,4.05)))*(1.-abs(nFace.y))*clamp(.55+aging.r*.9,0.,1.25);
  float outside=smoothstep(.47,.8,openness);
+ float streakNoise=texture2D(erosion,planeUV*vec2(.42,.055)+vec2(.13,0.)).r;
+ float ledgeMask=smoothstep(.55,.98,fract((fieldPos.y+.08)/4.05));
+ float dripStreak=outside*(1.-abs(nFace.y))*clamp(finishParams.y,0.,1.)*ledgeMask*smoothstep(.52,.84,streakNoise)*.16;
  wet=uRain*outside*finishParams.z*up*clamp(.75-.94*mask,.24,1.);
- stain=finishParams.y*(mask*.48-.18*splash*(1.-mask));
- diffuseColor.rgb*=max(.43,1.+stain)*mix(1.,.57,wet);
- diffuseColor.rgb*=mix(vec3(1.),vec3(.99,.961,.91),max(0.,-stain));
+ stain=finishParams.y*(mask*.44-(.19*splash+.12*groundBand*(1.-mask)+dripStreak)*(1.-mask*.5));
+ diffuseColor.rgb*=max(.42,1.+stain)*mix(1.,.55,wet);
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.98,.955,.90),max(0.,-stain));
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.93,.96,.90),clamp(groundBand*finishParams.y*(.35+.55*aging.g),0.,1.)*.45);
+ float localLum=dot(diffuseColor.rgb,vec3(.299,.587,.114));
+ float lowSpot=smoothstep(.58,.24,localLum)*.45+smoothstep(.56,.34,macro.b)*.65;
+ puddle=uRain*outside*finishParams.z*up*smoothstep(.42,.74,lowSpot);
+ diffuseColor.rgb*=mix(1.,.74,puddle);
  #ifdef STANDARD
    #ifdef USE_NORMALMAP
      vec3 packedSurface=texture2D(normalMap,vNormalMapUv).rgb;
-     roughnessFactor*=packedSurface.b;
+     float microR=clamp(.5+(packedSurface.b-.5)*1.28,.12,1.15);
+     roughnessFactor*=microR;
    #endif
-   roughnessFactor+=.125*mask+.08*(speck.b-.78);
-   roughnessFactor=mix(roughnessFactor,.112,wet);
-   gloss=roughnessFactor=clamp(roughnessFactor,.086,.98);
+   roughnessFactor+=.125*mask+.09*(speck.b-.76);
+   roughnessFactor=mix(roughnessFactor,.12,wet);
+   roughnessFactor=mix(roughnessFactor,.045,puddle);
+   gloss=roughnessFactor=clamp(roughnessFactor,.045,.98);
  #endif
 `
 // Screen derivatives in the shader use the exact tangent frame of the merged
@@ -105,6 +132,7 @@ const detail=`
    float line=texture2D(erosion,planeUV*vec2(2.36,.047)).r-.5;
    normal=normalize(normal+mat3(viewMatrix)*vec3(line*.055,line*.007,.052*line));
  #endif
+ normal=normalize(mix(normal,normalize(vNormal),puddle*.88));
  #ifdef CAMPUS_WATER
    float wDist=smoothstep(48.,6.,length(cameraPosition-fieldPos));
    vec2 r1=texture2D(erosion,fieldPos.xz*vec2(.31,.92)+uTime*vec2(.021,.037)).rg;
@@ -112,6 +140,12 @@ const detail=`
    vec2 r3=texture2D(microNormals,fieldPos.xz*vec2(.63,.57)+uTime*vec2(.014,-.041)).rg;
    vec2 ripple=((r1-.5)*.085+(r2-.5)*.22+(r3-.5)*.11)*(.35+.65*wDist);
    normal=normalize(normal+mat3(viewMatrix)*vec3(ripple.x,0.,ripple.y));
+ #endif
+ #ifdef STANDARD
+   vec3 nDx=dFdx(normal);
+   vec3 nDy=dFdy(normal);
+   float nVar=.28*(dot(nDx,nDx)+dot(nDy,nDy));
+   gloss=roughnessFactor=clamp(sqrt(roughnessFactor*roughnessFactor+min(nVar,.18)),.045,.98);
  #endif
 `
 
@@ -173,7 +207,7 @@ const radiance=`
    #if defined(CAMPUS_GLASS) || defined(CAMPUS_WATER) || defined(CAMPUS_MIRROR)
      if(uInReflectPass<.5)image=campusReflection(fieldPos,R,gloss,openness);
    #else
-     if(uInReflectPass<.5&&(gloss<.42||metalWeight>.1||wet>.05))image=campusReflection(fieldPos,R,gloss,openness);
+     if(uInReflectPass<.5&&(gloss<.42||metalWeight>.1||wet>.05||puddle>.06))image=campusReflection(fieldPos,R,gloss,openness);
    #endif
    vec3 baseF=mix(vec3(.039),diffuseColor.rgb,metalWeight);
    vec3 fresnel=baseF+(max(vec3(1.-gloss),baseF)-baseF)*edge;
@@ -355,10 +389,11 @@ export function daylight(model){
    const metal=/metal|brushed|steel|镀金|保温台/.test(n)
    const exposure=/stone|granite|track|tiles|terrazz|floor|grass|runner|plaster|reeds|ceramic/.test(n)
    const fineStone=/granite|sanded|runner|track|terrazzo|stone|灰麻/.test(n)
+   const antiTile=/stone|granite|grass|track|terrazz|sanded|jindeStone|runner|plaster/.test(n)&&!leaf
    const params=new T.Vector4(glass?.116:metal?.27:masonry?.47:/木纹|地胶/.test(n)?.32:.81,
      leaf?0:n==='grass'?1.18:n==='stone'?.77:masonry?.54:n==='plain'?.23:.12,
      exposure?1:0,glass?.013:metal?.091:masonry?.21:n==='fabric'?.54:.112)
-   const flags=(leaf?'#define CAMPUS_LEAF\n':'')+(canopy?'#define CAMPUS_CANOPY\n':'')+(leafRelief?'#define CAMPUS_LEAF_RELIEF\n':'')+(grassBlade?'#define CAMPUS_GRASS_BLADE\n':'')+(wind?'#define CAMPUS_WIND\n':'')+(glass?'#define CAMPUS_GLASS\n':'')+
+   const flags=(leaf?'#define CAMPUS_LEAF\n':'')+(canopy?'#define CAMPUS_CANOPY\n':'')+(leafRelief?'#define CAMPUS_LEAF_RELIEF\n':'')+(grassBlade?'#define CAMPUS_GRASS_BLADE\n':'')+(wind?'#define CAMPUS_WIND\n':'')+(glass?'#define CAMPUS_GLASS\n':'')+(antiTile?'#define CAMPUS_ANTITILE\n':'')+
     (/fabric|床单|silk/.test(n)?'#define CAMPUS_CLOTH\n':'')+(n==='brushed'?'#define CAMPUS_BRUSH\n':'')+(n==='water'?'#define CAMPUS_WATER\n':'')+(n==='mirror'?'#define CAMPUS_MIRROR\n':'')
    // Compose with existing shader hooks (notably the garden pennants).
    const prev=m.onBeforeCompile,oldKey=m.customProgramCacheKey()
@@ -409,14 +444,17 @@ export function daylight(model){
      let fs=flags+uniforms+(leaf?'':reflectCampus)+program.fragmentShader
        .replace('#include <normal_fragment_begin>',grassTint+surfaceField+(leaf?'':weathering)+'\n#include <normal_fragment_begin>')
        .replace('#include <normal_fragment_maps>',canopy?canopyDetail:leafRelief?leafReliefDetail:leaf?'#include <normal_fragment_maps>':detail)
+     if(antiTile)fs=fs.replace('#include <map_fragment>',antiTileMap)
      if(canopy)fs=fs.replace('#include <alphatest_fragment>',canopyAlphaTest)
      program.fragmentShader=fs.replace('#include <opaque_fragment>',radiance)
    }
-   m.customProgramCacheKey=()=>'shipai-surface-5/'+flags+'/'+oldKey
+   m.customProgramCacheKey=()=>'shipai-surface-6/'+flags+'/'+oldKey
  }
  const update=(v,r,d,t)=>{night.value=+v;rain.value=+r;dusk.value=+d;time.value=t}
  const setWaterReflection=ref=>{
+   common.uWaterReflectTex=ref.texture
    waterTex.value=ref.texture.value
+   Object.defineProperty(waterTex,'value',{get:()=>ref.texture.value,set:()=>{}})
    waterMat.value=ref.matrix.value
    common.uWaterReflectOn=ref.active
    common.uMirrorReflectOn=ref.mirrorActive

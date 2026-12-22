@@ -22,6 +22,14 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
     depthBuffer: true,
     type: T.UnsignedByteType,
   })
+  const mirrorRT = new T.WebGLRenderTarget(512, 512, {
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
+    depthBuffer: true,
+    type: T.UnsignedByteType,
+    samples: Math.min(renderer.capabilities.maxSamples, 4),
+  })
+  const texUniform = { value: rt.texture }
   const reflectCam = new T.PerspectiveCamera()
   const reflectMat = new T.Matrix4()
   const active = { value: 0 }
@@ -87,9 +95,9 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
       fwd.z > -0.35
     ) {
       renderer.getDrawingBufferSize(dims)
-      const rw = Math.max(384, (dims.x * 0.75) | 0)
-      const rh = Math.max(384, (dims.y * 0.75) | 0)
-      if (rt.width !== rw || rt.height !== rh) rt.setSize(rw, rh)
+      const rw = Math.max(512, dims.x | 0)
+      const rh = Math.max(512, dims.y | 0)
+      if (mirrorRT.width !== rw || mirrorRT.height !== rh) mirrorRT.setSize(rw, rh)
 
       reflectCam.position.set(cam.position.x, cam.position.y, 2 * zMirror - cam.position.z)
       fwd.z = -fwd.z
@@ -114,7 +122,7 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
       sky.position.copy(reflectCam.position)
       renderer.shadowMap.autoUpdate = false
 
-      renderer.setRenderTarget(rt)
+      renderer.setRenderTarget(mirrorRT)
       renderer.clear()
       renderer.render(scene, reflectCam)
 
@@ -125,6 +133,7 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
       for (let i = 0; i < mirrorMeshes.length; i++) mirrorMeshes[i].visible = prevVis[i]
       for (let i = 0; i < grassMeshes.length; i++) grassMeshes[i].visible = prevGrassVis[i]
       if (culling) culling.reset()
+      texUniform.value = mirrorRT.texture
       active.value = 0
       mirrorActive.value = 1
       return
@@ -183,8 +192,9 @@ export function createWaterReflection(renderer, scene, model, sky, culling, avat
     for (let i = 0; i < waterMeshes.length; i++) waterMeshes[i].visible = prevVis[i]
     for (let i = 0; i < grassMeshes.length; i++) grassMeshes[i].visible = prevGrassVis[i]
     if (culling) culling.reset()
+    texUniform.value = rt.texture
     active.value = 1
   }
 
-  return { texture: { value: rt.texture }, matrix: { value: reflectMat }, active, mirrorActive, inReflectPass, update }
+  return { texture: texUniform, matrix: { value: reflectMat }, active, mirrorActive, inReflectPass, update }
 }

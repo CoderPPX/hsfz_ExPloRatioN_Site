@@ -48,6 +48,7 @@ local.properties
 /work/v8/boardQa/*.jpg
 !/work/v8/boardQa/东503前.jpg
 /work/v8/pbrQa/
+/work/v8/webSurfaces/heroFace.webp
 /work/mobilefont/ShipaiSans.ttf
 /outputs/校园复原版/Shipai*/
 .venv/
