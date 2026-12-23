@@ -4,24 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 namespace shipai {
-
-inline void initPlatformConsole() {
-#ifdef _WIN32
-    SetConsoleOutputCP(CP_UTF8);
-    SetConsoleCP(CP_UTF8);
-#endif
-}
 
 inline void logMessage(const char* level, const char* fmt, ...) {
     std::fprintf(stderr, "[%s] ", level);

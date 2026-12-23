@@ -5,8 +5,29 @@
 #include <cstring>
 #include <string>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace {
+
+void initPlatformConsole() {
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+#endif
+}
+
+} // namespace
+
 int main(int argc, char** argv) {
-    shipai::initPlatformConsole();
+    initPlatformConsole();
     shipai::CookOptions opts{};
     opts.inputDir = "work/v8/cppExport";
     opts.surfacesDir = "work/v8/webSurfaces";

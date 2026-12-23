@@ -1889,7 +1889,7 @@ void CampusRenderer::setNodeVisible(int32_t nodeIdx, bool visible, LoadedSceneBo
 }
 
 void CampusRenderer::setAvatarNodes(const std::vector<int32_t>& nodeIndices) {
-    std::fill(m_impl->nodeIsAvatar.begin(), m_impl->nodeIsAvatar.end(), 0);
+    std::fill(m_impl->nodeIsAvatar.begin(), m_impl->nodeIsAvatar.end(), static_cast<uint8_t>(0));
     for (int32_t idx : nodeIndices) {
         if (idx >= 0 && static_cast<std::size_t>(idx) < m_impl->nodeIsAvatar.size()) {
             m_impl->nodeIsAvatar[idx] = 1;

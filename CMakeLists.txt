@@ -59,6 +59,14 @@ set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
 set(SDL_DIALOG OFF CACHE BOOL "" FORCE)
 add_subdirectory(thirdparty/sdl3 EXCLUDE_FROM_ALL)
+if(MSVC)
+    # SDL3 appends /GL- to SDL_mslibc.c; skip PCH on it to avoid C4652 with Release /GL
+    set_source_files_properties(
+        "${CMAKE_SOURCE_DIR}/thirdparty/sdl3/src/stdlib/SDL_mslibc.c"
+        DIRECTORY thirdparty/sdl3
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+    )
+endif()
 
 # libwebp (encode + decode only, no CLI tools or extras)
 set(WEBP_BUILD_ANIM_UTILS OFF CACHE BOOL "" FORCE)
@@ -118,7 +126,7 @@ target_include_directories(glm INTERFACE thirdparty/glm)
 target_compile_definitions(glm INTERFACE GLM_ENABLE_EXPERIMENTAL GLM_FORCE_RADIANS GLM_FORCE_DEPTH_ZERO_TO_ONE)
 
 add_library(nlohmann_json INTERFACE)
-target_include_directories(nlohmann_json INTERFACE thirdparty/nlohmann)
+target_include_directories(nlohmann_json INTERFACE thirdparty/nlohmann/include)
 
 add_library(stb INTERFACE)
 target_include_directories(stb INTERFACE thirdparty/stb)
