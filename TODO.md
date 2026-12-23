@@ -118,42 +118,46 @@
 ## 五、分阶段实施清单
 
 ### Phase 0：工程骨架与依赖落位
-- [ ] 建立目录骨架：`common/`、`renderer/`、`engine/`、`tools/cooker/`、`thirdparty/`
-- [ ] 拉取并裁剪第三方源码到 `thirdparty/`（SDL3、GLAD2、GLM、Dear ImGui、miniaudio、nlohmann/json、zstd、stb_image、MikkTSpace、`basis_universal`/`libwebp`），删除各自 `.git`、测试、文档与示例
-- [ ] 编写顶层 `CMakeLists.txt`（严格限定 C++17，Win10+ / Linux x64 双平台编译 `shipai` 与 `shipaiCooker`，默认不触发资产导出）
-- [ ] 实现基础日志、断言、Qt CamelCase 风格约定与 `campus.pak` 三级路径探测（散装目录 → 同目录 Pak → 可执行文件尾部 16 B Footer）
+- [x] 建立目录骨架：`common/`、`renderer/`、`engine/`、`tools/cooker/`、`thirdparty/`
+- [x] 拉取并裁剪第三方源码到 `thirdparty/`（SDL3、GLAD2、GLM、Dear ImGui、miniaudio、nlohmann/json、zstd、stb_image、MikkTSpace、`basis_universal`/`libwebp`），删除各自 `.git`、测试、文档与示例
+- [x] 编写顶层 `CMakeLists.txt`（严格限定 C++17，Win10+ / Linux x64 双平台编译 `shipai` 与 `shipaiCooker`，默认不触发资产导出）
+- [x] 实现基础日志、断言、Qt CamelCase 风格约定与 `campus.pak` 三级路径探测（散装目录 → 同目录 Pak → 可执行文件尾部 16 B Footer）
 
 ### Phase 1：Lv.2 资产导出与 `shipaiCooker`
-- [ ] 设计 `common/AssetFormat.hpp`（图元模板、Lv.2 实例记录、材质表、分块 AABB、Pak 目录索引与 Footer 结构体）
-- [ ] 改造 `work/v8/src/world.js` 与 `work/v8/export.js`，导出 OpenGL 右手系的 Lv.2 图元/实例表、材质表与 Canvas 生成贴图
-- [ ] 实现 `tools/cooker/`：校验导出数据、MikkTSpace 切线补算、KTX2 ETC1S / WebP 贴图压缩、`Students.bytes` 与 JSON 打包、`zstd` 写入 `campus.pak`
-- [ ] 编写跨平台增量编排脚本 `tools/cook.mjs`（按哈希跳过未变更步骤，复用缓存/Release 的 `indirect.rg.gz`），并在 CMake 中挂载独立的 `cook_assets` 目标
+- [x] 设计 `common/AssetFormat.hpp`（图元模板、Lv.2 实例记录、材质表、分块 AABB、Pak 目录索引与 Footer 结构体）
+- [x] 改造 `work/v8/src/world.js` 与 `work/v8/export.js`，导出 OpenGL 右手系的 Lv.2 图元/实例表、材质表与 Canvas 生成贴图
+- [x] 实现 `tools/cooker/`：校验导出数据、MikkTSpace 切线补算、KTX2 ETC1S / WebP 贴图压缩、`Students.bytes` 与 JSON 打包、`zstd` 写入 `campus.pak`
+- [x] 编写跨平台增量编排脚本 `tools/cook.mjs`（按哈希跳过未变更步骤，复用缓存/Release 的 `indirect.rg.gz`），并在 CMake 中挂载独立的 `cook_assets` 目标
 
 ### Phase 2：OpenGL 4.5 DSA 封装、SDL3 + ImGui 与首帧出图
-- [ ] 在 `renderer/` 内实现 6 个极薄 RAII 类：`Buffer`、`Texture`、`Shader`（支持 `#include` 与热重载）、`Framebuffer`、`VertexArray`、`PipelineState`
-- [ ] 接入 SDL3 窗口、输入、中文 IME、高 DPI 与 `glDebugMessageCallback` 调试回调
-- [ ] 接入 Dear ImGui 官方 `imgui_impl_sdl3` + `imgui_impl_opengl3` 后端，实现 Windows/Linux 系统自带中文字体自动探测与加载
-- [ ] 启用 Reverse-Z（`glClipControl`），确保 ImGui 渲染前正确切换深度范围与 sRGB 状态
-- [ ] 实现启动时 **Lv.2 Compute Shader** 展开实例表至静态分块 VBO/IBO，以及 CPU 分块 AABB 视锥剔除，跑通完整校园白模/贴图首帧渲染
+- [x] 在 `renderer/` 内实现 6 个极薄 RAII 类：`Buffer`、`Texture`、`Shader`（支持 `#include` 与热重载）、`Framebuffer`、`VertexArray`、`PipelineState`
+- [x] 接入 SDL3 窗口、输入、中文 IME、高 DPI 与 `glDebugMessageCallback` 调试回调
+- [x] 接入 Dear ImGui 官方 `imgui_impl_sdl3` + `imgui_impl_opengl3` 后端，实现 Windows/Linux 系统自带中文字体自动探测与加载
+- [x] 启用 Reverse-Z（`glClipControl`），确保 ImGui 渲染前正确切换深度范围与 sRGB 状态
+- [x] 实现启动时 **Lv.2 Compute Shader** 展开实例表至静态分块 VBO/IBO，以及 CPU 分块 AABB 视锥剔除，跑通完整校园白模/贴图首帧渲染
 
 ### Phase 3：2.1 光照、阴影、天气与学生系统
-- [ ] 解压并上传双 `220×26×150 RGBA8` 3D GI 光照体积（`skyVolume` + `lampVolume`），与 WebGL 2 端共用同一套解码与垂直方向性调制公式（保留对旧 `indirect.rg.gz` 的回退能力）
-- [ ] 实现 PBR 材质着色、太阳 CSM 级联阴影与屏幕空间接触阴影
-- [ ] 复现晴朗、落日、阵雨、雨夜天气系统，天空过渡、雨滴渲染与雨天湿地 SSR
-- [ ] 解析 `Students.bytes` 与 `SchoolDay.json`，实现 1,756 名学生的 `glDrawElementsInstanced` 渲染、LOD 切换与校园寻路/动作播放
+- [x] 解压并上传双 `220×26×150 RGBA8` 3D GI 光照体积（`skyVolume` + `lampVolume`），与 WebGL 2 端共用同一套解码与垂直方向性调制公式（保留对旧 `indirect.rg.gz` 的回退能力）
+- [x] 实现 PBR 材质着色、太阳 CSM 级联阴影与屏幕空间接触阴影
+- [x] 复现晴朗、落日、阵雨、雨夜天气系统，天空过渡、雨滴渲染与雨天湿地 SSR
+- [x] 解析 `Students.bytes` 与 `SchoolDay.json`，实现 1,756 名学生的 `glDrawElementsInstanced` 渲染、LOD 切换与校园寻路/动作播放
 
 ### Phase 4：物理、完整 2.1 单机交互与 HUD
-- [ ] 抽象 `PhysicsWorld` 接口并移植 `CampusMotion.cs`（`8m×8m` 空间哈希 2.5D OBB、楼层/楼梯/状元桥高度函数、相机防穿墙）
-- [ ] 移植 `SchoolDoors.cs`（100 扇教室门与 50 扇阳台门动态开关与碰撞更新）、观光电梯与 4,428 个座位坐起逻辑
-- [ ] 抽象统一 `AvatarState` 与角色控制器（本地驱动，预留联机同步接口）
-- [ ] 复现 2.1 单机全部交互：第一/三人称切换、188 机位、26 地点小地图、楼层图、东南小办公室周练卷与年级广播台、东 503 一体机、饮水机接水、小卖部选品刷卡、同学打招呼对话、礼堂演出/食堂隔板/棋艺社/毕业长联切换
-- [ ] 接入 `miniaudio` 程序化环境音与基础交互音效
-- [ ] 验证 Windows 10+ / Linux x64 独立构建与打包（双文件与尾部拼接单文件形态）
+- [x] 抽象 `PhysicsWorld` 接口并移植 `CampusMotion.cs`（`8m×8m` 空间哈希 2.5D OBB、楼层/楼梯/状元桥高度函数、相机防穿墙）
+- [x] 移植 `SchoolDoors.cs`（100 扇教室门与 50 扇阳台门动态开关与碰撞更新）、观光电梯与 4,428 个座位坐起逻辑
+- [x] 抽象统一 `AvatarState` 与角色控制器（本地驱动，预留联机同步接口）
+- [x] 复现 2.1 单机全部交互：第一/三人称切换、188 机位、26 地点小地图、楼层图、东南小办公室周练卷与年级广播台、东 503 一体机、饮水机接水、小卖部选品刷卡、同学打招呼对话、礼堂演出/食堂隔板/棋艺社/毕业长联切换
+- [x] 接入 `miniaudio` 程序化环境音与基础交互音效
+- [x] 验证 Windows 10+ / Linux x64 独立构建与打包（双文件与尾部拼接单文件形态）
 
 ### Phase 5：画质拓展与架构演进（后续迭代）
-- [ ] Compute 后处理管线：GTAO、HDR + AgX/ACES 色调映射、Bloom、体积雾、物理大气散射天空
+- [x] Compute 后处理管线：半分辨率 GTAO（含 5×5 双边模糊）、线性 HDR + 4× MSAA、5-mip Karis Bloom 与色调映射
+- [x] 进阶光照体积与反射：三通道 `220×26×150 RGBA8` OptiX 3D GI（`skyGI` + `lampGI` + `dirGI`）+ 24 探针 BPCM `places.webp` + 实时平面荷塘/卫生间镜面反射
+- [x] 网页 UI 完整复刻：校徽地名徽章、天气时间胶囊、圆形小地图、全校导览大地图、教学区 1F–6F 楼层图、188 机位检索、操作说明与可关闭 Debug 信息窗口（`F3`）
+- [x] 最大无损压缩与 Release 瘦身：`Lv2InstanceDisk`（160B）+ `ZSTD-22 LDM` + `Shuffle4`/`Delta4Planar` + 无损 WebP preset 9（`campus.pak` `56.28 MB → 44.73 MB`）；Release `LTO + --gc-sections + strip`（`shipai` `6.2 MB → 4.3 MB`）
+- [x] x64 跨平台收口：解耦 `ShipaiUnity` 学生资源构建、`CMakePresets.json`（Win x64 / Linux x64）、64 位构建校验、UTF-8 控制台初始化与 `tools/packSingleFile.mjs` 单文件绿色版打包
 - [ ] 近景学生 Compute Shader 骨骼蒙皮与可选 GPU 局部剔除
-- [ ] 进阶光照体积：由 `tools/bakeLightOptix.py` 顺带导出 `dirVolume`（方向性 GI / Bent Normal）、太阳二次反弹与可选完整 L1 球谐（SH0+SH1、`RGB9E5` + `zstd`），并重烘 12 机位 HDR GGX 预过滤反射图集 `places.webp` 与静态短距顶点 AO
+- [ ] 3D 实例化植被（`canopy.webp` 树冠 + 分块风吹草叶）与体积雾 / 物理大气散射天空
 - [ ] 引入 glTF 2.0 (`.glb`) 加载（`fastgltf` + `meshoptimizer`），支持高精度建模替换
 - [ ] 按需接入 Jolt Physics（球类运动/自由跳跃/刚体互动）
 - [ ] 按需接入多人联机同步层（复用 `AvatarState`）与可选 Lua 5.4 + `sol2` MOD 脚本支持

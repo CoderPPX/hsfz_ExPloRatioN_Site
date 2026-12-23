@@ -3,7 +3,7 @@ import {courtEdge} from './southCourt.js'
 import {terrace,cut,halfDoor,along,roomPoint,roomAt,bays,aperture,approach,northLanding,approachSlab,classroomSlab} from './plan.js'
 
 // Everything except the labels and legend is drawn in the same X/Z plane as movement.
-export function diagram(canvas,fl,p,yaw=0){
+export function diagram(canvas,fl,p,yaw=0,drawStatus=true){
   const g=canvas.getContext('2d'),W=canvas.width,H=canvas.height
   const K=Math.min(W/142,H/98),X=W/2,Y=H*.393,upper=fl>1
   const paper='#fbf8ee',ink='#173f40',jade='#1c655e',muted='#607c76',line='#61958c'
@@ -30,7 +30,7 @@ export function diagram(canvas,fl,p,yaw=0){
   }
   function text(str,x,z,size,color=ink,weight=600){
     g.save();g.translate(x,z);g.scale(1/K,1/K)
-    g.font=weight+' '+Math.round(size*K)+'px "Microsoft YaHei","PingFang SC",sans-serif'
+    g.font=weight+' '+Math.round(size*K)+'px "Noto Sans CJK SC","WenQuanYi Zen Hei","Microsoft YaHei","PingFang SC",sans-serif'
     g.fillStyle=color;g.fillText(str,0,0);g.restore()
   }
   function arrow(x,z,u,v,c,w=.31,h=.69){
@@ -197,13 +197,15 @@ export function diagram(canvas,fl,p,yaw=0){
     if(color===well)text('×',x,ly,1.73,muted)
     text(title,x+2.14+title.length*.96,ly,1.92,ink,500)
   }
-  const marker='#d85432'
-  dot(36,ly,1.01,marker,well,.27)
-  text(visible?'你的位置 · '+floor+'F':'你在图外',44.53,ly,1.92,ink,500)
-  if(visible){
-    g.translate(p.x,p.z);g.rotate(yaw)
-    dot(0,0,2.19,'#dc553431')
-    poly([[0,-2.01],[1.33,1.34],[0,.86],[-1.33,1.34]],marker,'#fff',.32)
+  if(drawStatus){
+    const marker='#d85432'
+    dot(36,ly,1.01,marker,well,.27)
+    text(visible?'你的位置 · '+floor+'F':'你在图外',44.53,ly,1.92,ink,500)
+    if(visible){
+      g.translate(p.x,p.z);g.rotate(yaw)
+      dot(0,0,2.19,'#dc553431')
+      poly([[0,-2.01],[1.33,1.34],[0,.86],[-1.33,1.34]],marker,'#fff',.32)
+    }
   }
   g.restore()
   return (mx,my)=>{

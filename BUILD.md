@@ -1,5 +1,53 @@
 # 从源码构建聚清漫游
 
+## C++17 桌面重构版（仅支持 Windows 10+ x64 / Linux x64）
+
+所有 C++ 第三方库已完整 vendored 至 `thirdparty/`，构建过程无需外部包管理器或联网下载。使用仓库根目录的 [CMakePresets.json](CMakePresets.json) 一键构建：
+
+~~~sh
+# Linux x64 (Release: LTO + --gc-sections + strip)
+cmake --preset linux-release
+cmake --build --preset linux-release
+
+# Linux x64 (RelWithDebInfo 开发构建)
+cmake --preset linux-debug
+cmake --build --preset linux-debug
+~~~
+
+Windows 10+ x64（Visual Studio 2022 或 Ninja）：
+
+~~~powershell
+cmake --preset windows-x64-vs
+cmake --build --preset windows-x64-release
+# 或使用 Ninja
+cmake --preset windows-x64-ninja-release
+cmake --build --preset windows-x64-ninja-release
+~~~
+
+常规 C++ 编译不会自动触发重资产导出。需生成或更新外置资产包 `campus.pak` 时显式运行（需要 Node.js 24 与本机 Chrome，增量哈希缓存会自动跳过未变更步骤；学生数据由 `bakeStudents.cjs --out` 直接生成，已与 Unity 目录解耦）：
+
+~~~sh
+node tools/cook.mjs --cooker ./build-release/shipaiCooker --out build/campus.pak
+# 或通过 CMake 显式目标触发
+cmake --build build-release --target cook_assets
+~~~
+
+运行方式（默认双文件外置形态，支持 `F3` 开关调试信息窗口、`M` 校园地图、`L` 楼层图、`P` 实景机位、`?` 帮助）：
+
+~~~sh
+./build-release/shipai --pak build/campus.pak
+~~~
+
+按需生成尾部拼接 `SHIPFTR1` Footer 的单文件绿色版：
+
+~~~sh
+node tools/packSingleFile.mjs --exe build-release/shipai --pak build/campus.pak --out build-release/shipai-standalone
+~~~
+
+---
+
+## 网页版与旧版 Unity 构建说明
+
 以下命令均在仓库根目录用 Windows 版 PowerShell 7 运行。建议使用简短的纯英文检出路径，减少 Android 构建工具遇到路径过长或字符编码问题的概率。
 
 ## 只更新网页版

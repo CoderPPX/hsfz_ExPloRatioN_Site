@@ -1,8 +1,11 @@
 const fs=require('fs'),path=require('path'),{buildSync}=require('esbuild')
-const source=buildSync({stdin:{contents:"import {student} from './src/students.js';import {bakeClips} from './src/studentMotion.js';import {schoolDay} from './src/studentWorld.js';globalThis.api={student,bakeClips,schoolDay}",resolveDir:__dirname},bundle:true,write:false,platform:'node'}).outputFiles[0].text
+const source=buildSync({stdin:{contents:"import {student} from './src/students.js';import {bakeClips} from './src/studentMotion.js';import {schoolDay} from './src/studentWorld.js';globalThis.api={student,bakeClips,schoolDay}",resolveDir:__dirname},bundle:true,write:false,platform:'node'}).outputFiles[0].text.replace('__WEB_FINISHES__','{}')
 new Function(source)()
 const {student,bakeClips,schoolDay}=api
-const target=path.join(__dirname,'ShipaiUnity/Assets/Resources'),day=schoolDay()
+const outIdx=process.argv.indexOf('--out')
+const target=(outIdx>=0&&process.argv[outIdx+1])?path.resolve(process.argv[outIdx+1]):path.join(__dirname,'ShipaiUnity/Assets/Resources')
+fs.mkdirSync(target,{recursive:true})
+const day=schoolDay()
 const stats={}
 for(const a of day.actors)stats[a.act]=(stats[a.act]||0)+1
 console.log(day.actors.length,stats)

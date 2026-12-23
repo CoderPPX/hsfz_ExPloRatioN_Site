@@ -52,3 +52,11 @@ local.properties
 /work/mobilefont/ShipaiSans.ttf
 /outputs/校园复原版/Shipai*/
 .venv/
+
+# C++ rewrite build & derived asset outputs
+/build/
+/build-*/
+/dist/
+/.cache/
+/campus.pak
+/work/v8/cppExport/

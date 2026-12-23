@@ -33,6 +33,28 @@ export class World {
     this.scales=finishes(this.materials);this.group('场地')
     this.labels=new Map();this.newAtlas()
   }
+  enableLv2(){
+    this.lv2Enabled=true
+    this.lv2Prims=[]
+    this.lv2PrimMap=new Map()
+    this.lv2Batches={}
+  }
+  registerLv2Prim(geo){
+    let id=this.lv2PrimMap.get(geo)
+    if(id!==undefined)return id
+    const pos=geo.attributes.position,norm=geo.attributes.normal,uv=geo.attributes.uv
+    const idx=geo.index?Array.from(geo.index.array):Array.from({length:pos.count},(_,i)=>i)
+    const verts=new Float32Array(pos.count*8)
+    for(let i=0;i<pos.count;i++){
+      verts[i*8]=pos.getX(i);verts[i*8+1]=pos.getY(i);verts[i*8+2]=pos.getZ(i)
+      verts[i*8+3]=norm?norm.getX(i):0;verts[i*8+4]=norm?norm.getY(i):1;verts[i*8+5]=norm?norm.getZ(i):0
+      verts[i*8+6]=uv?uv.getX(i):0;verts[i*8+7]=uv?uv.getY(i):0
+    }
+    id=this.lv2Prims.length
+    this.lv2Prims.push({verts,indices:new Uint32Array(idx),vertexCount:pos.count,indexCount:idx.length})
+    this.lv2PrimMap.set(geo,id)
+    return id
+  }
   newAtlas(){
     this.page=(this.page||0)+1
     const can=document.createElement('canvas');can.width=can.height=2048
@@ -74,6 +96,64 @@ export class World {
     const upright=['ceramic','tiles','mosaic','reeds','brushed','plaster'].includes(mat)
     const grain=mat==='oak'||mat==='wood'
     const angle=f.a+a,ss=sin(angle),cc=cos(angle)
+    if(this.lv2Enabled){
+      const primId=this.registerLv2Prim(geo)
+      const gMap=this.lv2Batches[this.name]??={}
+      const list=gMap[mat]??=[]
+      const hasUv=!!uv
+      const tall=h>Math.max(w,d)
+      const isAlongZ=geo===unit?d>w:(geo.userData.alongZ??true)
+      const hasRot=!!rot
+      const isCyl=!upright&&mat!=='hedge'?false:(geo.type==='CylinderGeometry'&&!!e.uv)
+      const isArc=!!geo.userData.arcLength&&!!e.uv
+      const isHedgeBox=mat==='hedge'&&!!geo.parameters?.width&&geo!==unit&&!!e.uv
+      const isUprightWall=upright&&geo===unit
+      let uvMode=0
+      let cylRun=0
+      let ux=0,uy=0,uw=0,uh=0
+      if(repeat){
+        if(grain)uvMode=3
+        else if(isArc)uvMode=4
+        else if(isCyl){
+          uvMode=5
+          const strips=mat==='mosaic'?16:mat==='ceramic'?24:mat==='reeds'?22:1
+          cylRun=Math.max(1,Math.round(Math.PI*Math.sqrt(2*(w*w+d*d))*strips/repeat))/strips
+        }else if(isHedgeBox){
+          uvMode=6
+          ux=geo.parameters.width;uy=geo.parameters.height;uw=geo.parameters.depth
+        }else if(isUprightWall)uvMode=7
+        else uvMode=2
+      }else if(hasUv){
+        uvMode=1;ux=uv.x;uy=uv.y;uw=uv.w;uh=uv.h
+      }
+      let fl=0
+      if(hasUv)fl|=1
+      if(geo===unit)fl|=2
+      if(mat==='leaf')fl|=4
+      if(isAlongZ)fl|=8
+      if(hasRot)fl|=16
+      if(normalCenter)fl|=32
+      if(tall)fl|=64
+      if(isCyl)fl|=128
+      if(isHedgeBox)fl|=256
+      if(isArc)fl|=512
+      if(upright)fl|=1024
+      const aoByte=normalCenter?Math.max(0,Math.min(255,Math.round(normalCenter.ao*255))):255
+      const r8=Math.max(0,Math.min(255,Math.round(c.r*255)))
+      const g8=Math.max(0,Math.min(255,Math.round(c.g*255)))
+      const b8=Math.max(0,Math.min(255,Math.round(c.b*255)))
+      list.push({
+        m:m.elements.slice(),
+        nm:nm.elements.slice(),
+        uv:[ux,uy,uw,uh],
+        nc:normalCenter?[ncx,ncy,ncz,normalCenter.r]:[0,0,0,1],
+        e0:[px,y+(this.levelY||0),pz,repeat],
+        e1:[ss,cc,w,normalCenter?normalCenter.blend:cylRun],
+        col:(r8)|(g8<<8)|(b8<<16)|(255<<24),
+        flags:(fl|(uvMode<<16)|(aoByte<<24))>>>0,
+        primId,h,d
+      })
+    }
     for(let i=0;i<e.position.count;i++){
       v.fromBufferAttribute(e.position,i).applyMatrix4(m)
       b.p.push(v.x,v.y,v.z)
@@ -194,6 +274,7 @@ export class World {
         geo.setAttribute('color',new T.Uint8BufferAttribute(b.c,3,true))
         if(b.u.length)geo.setAttribute('uv',new T.Float32BufferAttribute(b.u,2))
         geo.setIndex(b.i)
+        if(this.lv2Enabled)geo.userData.lv2Key={group:name,mat}
         const o=new T.Mesh(geo,this.materials[mat]);o.name=name+' · '+mat
         o.castShadow=!mat.startsWith('label')&&!['light','water','grass','terrazzo','runner','micro'].includes(mat)&&name!=='天际线'
         o.receiveShadow=name!=='天际线';g.add(o);delete mats[mat]

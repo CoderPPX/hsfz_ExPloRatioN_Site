@@ -26,6 +26,7 @@
 
 ## 工程与复现
 
+- **C++17 + OpenGL 4.5 DSA 桌面版（Windows 10+ x64 / Linux x64）**：源码位于 `common/`、`renderer/`、`engine/`、`tools/cooker/`，零外部包管理器依赖，支持 4× MSAA 线性 HDR、半分辨率 Compute GTAO、5-mip Bloom、三通道 OptiX 3D GI、24 探针环境反射、实时荷塘/镜面反射、1,759 名动画学生及网页同款导览 UI（`F3` 开关调试信息窗口）。详见 [构建说明](BUILD.md)，使用 `cmake --preset linux-release && cmake --build --preset linux-release` 即可构建。
 - [网页源码](work/v8/src) 与 [材质图集](work/v8/webSurfaces) 用于构建 [单文件游戏及教室图册](outputs/校园复原版)。下载整个仓库后直接打开根目录 `index.html` 即可游玩。
 - [Unity 工程](work/v8/ShipaiUnity) 包含已保存的校园场景、网格、材质、角色数据、C# 脚本和编辑器菜单。[原生版操作与工程说明](work/v8/ShipaiUnity/README.md) 介绍了场景结构。
 - [构建说明](BUILD.md) 涵盖 Web、Windows、Android、场景导入、烘焙和打包。安装 Node.js 24 后可在仓库根目录执行以下命令，最后一项检查需要 Chrome。

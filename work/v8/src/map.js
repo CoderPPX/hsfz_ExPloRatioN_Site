@@ -110,15 +110,14 @@ export function place(p){
   if(a<26&&z>-32&&z<=37.25)return [a<2&&Math.abs(z)<12?'状元桥':'聚清园',0]
   return [x>0?'东校道':'西校道',-1]
 }
-export function drawMap(canvas,p,yaw,collected,big=false){
-  const g=canvas.getContext('2d'),W=canvas.width,H=canvas.height
-  g.resetTransform();g.clearRect(0,0,W,H)
-  let scale=W/(big?464:128),u=W*.5-scale*(big?0:p.x),v=H*.5-scale*(big?-35:p.z)
-  g.translate(u,v);g.scale(scale,scale)
+function drawMapTerrain(g,showBigLabels){
   const rect=(x,z,w,h,col,ang=0,r=0)=>{
     g.save();g.translate(x,z);g.rotate(-ang);g.fillStyle=col;g.beginPath();g.roundRect(-w/2,-h/2,w,h,r);g.fill();g.restore()
   }
-  let disk=(x,z,r,c)=>rect(x,z,r*2,r*2,c,0,r)
+  const disk=(x,z,r,c)=>rect(x,z,r*2,r*2,c,0,r)
+  const label=(str,x,z,col,size)=>{
+    g.font='bold '+size+'px "Noto Sans CJK SC","WenQuanYi Zen Hei","Microsoft YaHei","PingFang SC",sans-serif';g.fillStyle=col;g.fillText(str,x,z)
+  }
   const paper='#f9f6e8',roof='#829e99',dark='#315657',green='#a4c587'
   rect(0,0,1200,1200,'#e3e4d4')
   g.beginPath();for(let [x,z] of boundary)g.lineTo(x,z);g.closePath();g.fillStyle='#c5dabc';g.fill()
@@ -171,12 +170,32 @@ export function drawMap(canvas,p,yaw,collected,big=false){
   rect(81,-81.5,1.28,2.94,paper)
   disk(0,0,15.5,'#bdac90');disk(0,0,13.3,paper);disk(0,0,10.3,'#5cabaf');rect(0,0,3,24,paper)
   g.textAlign='center';g.textBaseline='middle'
-  function label(str,x,z,col,size){
-    g.font='bold '+size+'px "Microsoft YaHei",sans-serif';g.fillStyle=col;g.fillText(str,x,z)
-  }
-  if(big){
+  if(showBigLabels){
     for(let [t,x,z] of [['师生食堂',141,-75],['游泳馆',156,67],['学生宿舍',140,-33],['学生宿舍',140,-2],['奥翔楼',151,30],['北区',119,-124]])label(t,x,z,'#fbfaf4',6.4)
     label('气排球',72,-84.5,'#fffdf9',4.13);label('小卖部',93.32,-81.5,'#fffdf9',3.09)
+  }
+  for(let s of [-1,1]){
+    let x=35*s,z=-28
+    rect(x,z,12,10,dark,0,2)
+    for(let i=0;i<4;i++)rect(x-3.2+i*2.08,z+2-i*.7,2,1.5+i*1.4,paper)
+    if(showBigLabels)label(s>0?'东北楼梯':'西北楼梯',s*62,-27,dark,6)
+  }
+  return {rect,disk,label,paper,roof,dark,green}
+}
+export function drawMapBase(canvas,span=520,cx=0,cz=-35){
+  const g=canvas.getContext('2d'),W=canvas.width,H=canvas.height
+  g.resetTransform();g.clearRect(0,0,W,H)
+  const scale=W/span,u=W*.5-scale*cx,v=H*.5-scale*cz
+  g.translate(u,v);g.scale(scale,scale)
+  drawMapTerrain(g,true)
+}
+export function drawMap(canvas,p,yaw,collected,big=false){
+  const g=canvas.getContext('2d'),W=canvas.width,H=canvas.height
+  g.resetTransform();g.clearRect(0,0,W,H)
+  let scale=W/(big?464:128),u=W*.5-scale*(big?0:p.x),v=H*.5-scale*(big?-35:p.z)
+  g.translate(u,v);g.scale(scale,scale)
+  const {disk,label,paper,dark}=drawMapTerrain(g,big)
+  if(big){
     label('N',-192,-187,dark,9);label('▲',-192,-199,dark,10)
   }
   sites.forEach(([name,info,x,z,a,fl,X,Z],i)=>{
@@ -186,16 +205,10 @@ export function drawMap(canvas,p,yaw,collected,big=false){
     else if(done)label('✓',X,Z,'#fff',4.5)
     else disk(X,Z,1.12,'#fff')
     if(!big&&(i<7||i>=24)&&Math.hypot(X-p.x,Z-p.z)<55){
-      g.font='bold 7.8px "Microsoft YaHei"';g.lineWidth=1.47;g.strokeStyle=paper;g.strokeText(name,X,Z+8.35)
+      g.font='bold 7.8px "Noto Sans CJK SC","WenQuanYi Zen Hei","Microsoft YaHei","PingFang SC",sans-serif';g.lineWidth=1.47;g.strokeStyle=paper;g.strokeText(name,X,Z+8.35)
       label(name,X,Z+8.35,dark,7.8)
     }
   })
-  for(let s of [-1,1]){
-    let x=35*s,z=-28
-    rect(x,z,12,10,dark,0,2)
-    for(let i=0;i<4;i++)rect(x-3.2+i*2.08,z+2-i*.7,2,1.5+i*1.4,paper)
-    if(big)label(s>0?'东北楼梯':'西北楼梯',s*62,-27,dark,6)
-  }
   g.save();g.translate(p.x,p.z);g.rotate(yaw)
   if(big)g.scale(.86,.86)
   g.fillStyle='#16587229';g.beginPath();g.moveTo(0,0);g.arc(0,0,20,-2.17,-.97);g.closePath();g.fill()

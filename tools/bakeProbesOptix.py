@@ -33,27 +33,27 @@ PROBES = [
     ("pond",             (  0.0,   3.2,    0.0)),  # 0
     ("wing_corridor",    ( 34.1,  14.0,    4.0)),  # 1 (mirrored X)
     ("classroom",        ( 39.65, 14.0,   12.0)),  # 2 (mirrored X)
-    ("elevator_lobby",   ( 28.35,  1.75,  32.8)),  # 3 (mirrored X)
+    ("elevator_lobby",   ( 31.2,   1.85,  32.8)),  # 3 (mirrored X)
     ("gewu_foyer_1f",    (  0.0,   2.0,  -47.0)),  # 4
     ("gewu_upper_labs",  ( 12.5,   9.9,  -49.0)),  # 5
-    ("north_forecourt",  (  0.0,   3.0,  -32.0)),  # 6
-    ("track_field",      ( 12.0,   4.0, -108.0)),  # 7
-    ("track_grandstand", ( 16.0,   3.5, -135.0)),  # 8
-    ("south_gate",       (  0.0,   3.5,   76.0)),  # 9
-    ("jinde_court",      (  0.0,   3.0,   48.0)),  # 10
-    ("east_road_south",  ( 58.0,   3.5,   22.0)),  # 11
-    ("east_road_north",  ( 72.0,   4.0,  -30.0)),  # 12
+    ("north_forecourt",  (  0.0,   4.5,  -31.0)),  # 6
+    ("track_field",      ( 12.0,   4.5, -108.0)),  # 7
+    ("track_grandstand", ( 16.0,   4.5, -133.0)),  # 8
+    ("south_gate",       (  0.0,   4.5,   78.0)),  # 9
+    ("jinde_court",      (  0.0,   5.0,   59.5)),  # 10
+    ("east_road_south",  ( 57.5,   4.5,   22.0)),  # 11
+    ("east_road_north",  ( 68.0,   4.5,  -28.0)),  # 12
     ("dorm_interior",    (108.5,   1.7,  -28.0)),  # 13
     ("canteen_1f",       (115.0,   2.1,  -72.0)),  # 14
-    ("canteen_ext",      ( 96.0,   3.5,  -72.0)),  # 15
+    ("canteen_ext",      ( 94.0,   4.5,  -72.0)),  # 15
     ("gym_hall_1f",      (-78.0,   4.5,  -28.0)),  # 16
     ("gym_auditorium",   (-78.0,  15.0,  -40.0)),  # 17
-    ("gym_plaza",        (-54.0,   3.5,  -28.0)),  # 18
+    ("gym_plaza",        (-47.5,   4.5,  -28.0)),  # 18
     ("west_library",     (-94.0,   4.2,   16.0)),  # 19
-    ("west_court",       (-64.0,   3.5,   28.0)),  # 20
-    ("dezheng_plaza",    (-72.0,   3.5,   72.0)),  # 21
-    ("pilotis",          ( 36.5,   2.0,  -10.0)),  # 22 (mirrored X)
-    ("roofline",         (  0.0,  16.5,    0.0)),  # 23
+    ("west_court",       (-56.5,   4.8,   18.0)),  # 20
+    ("dezheng_plaza",    (-68.0,   4.5,   75.0)),  # 21
+    ("pilotis",          ( 37.5,   2.0,  -10.0)),  # 22 (mirrored X)
+    ("roofline",         (  0.0,  17.5,   24.0)),  # 23
 ]
 
 

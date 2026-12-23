@@ -1,0 +1,36 @@
+#version 450 core
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(rgba16f, binding = 0) uniform image2D uDst;
+
+uniform sampler2D uSrc;
+uniform vec2 uDstSize;
+uniform vec2 uSrcTexel;
+uniform float uRadius;
+
+void main() {
+    ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+    if (coord.x >= int(uDstSize.x) || coord.y >= int(uDstSize.y)) {
+        return;
+    }
+
+    vec2 uv = (vec2(coord) + 0.5) / uDstSize;
+    vec2 t = uSrcTexel * uRadius;
+
+    // 9-tap tent upsample
+    vec3 sum = vec3(0.0);
+    sum += texture(uSrc, uv + vec2(-t.x,  t.y)).rgb * 1.0;
+    sum += texture(uSrc, uv + vec2( 0.0,  t.y)).rgb * 2.0;
+    sum += texture(uSrc, uv + vec2( t.x,  t.y)).rgb * 1.0;
+    sum += texture(uSrc, uv + vec2(-t.x,  0.0)).rgb * 2.0;
+    sum += texture(uSrc, uv).rgb                    * 4.0;
+    sum += texture(uSrc, uv + vec2( t.x,  0.0)).rgb * 2.0;
+    sum += texture(uSrc, uv + vec2(-t.x, -t.y)).rgb * 1.0;
+    sum += texture(uSrc, uv + vec2( 0.0, -t.y)).rgb * 2.0;
+    sum += texture(uSrc, uv + vec2( t.x, -t.y)).rgb * 1.0;
+    sum /= 16.0;
+
+    vec3 existing = imageLoad(uDst, coord).rgb;
+    imageStore(uDst, coord, vec4(existing + sum, 1.0));
+}

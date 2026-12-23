@@ -1,0 +1,201 @@
+#version 450 core
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+#include "common.glsl"
+
+struct PrimDesc {
+    uint vertexOffset;
+    uint vertexCount;
+    uint indexOffset;
+    uint indexCount;
+};
+
+struct PrimVertex {
+    float px, py, pz;
+    float nx, ny, nz;
+    float u, v;
+};
+
+struct InstanceGpu {
+    mat4 modelMat;
+    vec4 nm0;
+    vec4 nm1;
+    vec4 nm2;
+    vec4 uvRect;
+    vec4 normalCenter;
+    vec4 extra0;
+    vec4 extra1;
+    uint colorRgba;
+    uint flags;
+    uint primId;
+    uint vertexOffset;
+    uint indexOffset;
+    float hedgeH;
+    float hedgeD;
+    uint chunkId;
+};
+
+struct OutVertex {
+    float px, py, pz;
+    float nx, ny, nz;
+    float u, v;
+    uint colorRgba;
+    uint extra;
+};
+
+layout(std430, binding = 0) readonly buffer PrimDescsBuf { PrimDesc primDescs[]; };
+layout(std430, binding = 1) readonly buffer PrimVertsBuf { PrimVertex primVerts[]; };
+layout(std430, binding = 2) readonly buffer PrimIndicesBuf { uint primIndices[]; };
+layout(std430, binding = 3) readonly buffer InstancesBuf { InstanceGpu instances[]; };
+layout(std430, binding = 4) writeonly buffer OutVertsBuf { OutVertex outVerts[]; };
+layout(std430, binding = 5) writeonly buffer OutIndicesBuf { uint outIndices[]; };
+
+uniform uint uInstanceCount;
+
+const uint kFlagHasUvRect   = 1u << 0;
+const uint kFlagIsUnit      = 1u << 1;
+const uint kFlagIsLeaf      = 1u << 2;
+const uint kFlagIsAlongZ    = 1u << 3;
+const uint kFlagHasRot      = 1u << 4;
+const uint kFlagHasNormCtr  = 1u << 5;
+const uint kFlagIsTallBox   = 1u << 6;
+
+const uint kUvNone        = 0u;
+const uint kUvExplicit    = 1u;
+const uint kUvBoxPlanar   = 2u;
+const uint kUvWoodGrain   = 3u;
+const uint kUvArcLength   = 4u;
+const uint kUvUprightCyl  = 5u;
+const uint kUvHedgeBox    = 6u;
+const uint kUvUprightWall = 7u;
+
+void main() {
+    uint instId = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+    if (instId >= uInstanceCount) {
+        return;
+    }
+
+    InstanceGpu inst = instances[instId];
+    PrimDesc pd = primDescs[inst.primId];
+    mat3 normalMat = mat3(inst.nm0.xyz, inst.nm1.xyz, inst.nm2.xyz);
+
+    uint fl = inst.flags & 0xFFFFu;
+    uint uvMode = (inst.flags >> 16) & 0xFFu;
+    float aoParam = float((inst.flags >> 24) & 0xFFu) / 255.0;
+
+    bool hasUvRect  = (fl & kFlagHasUvRect) != 0u;
+    bool isUnit     = (fl & kFlagIsUnit) != 0u;
+    bool isLeaf     = (fl & kFlagIsLeaf) != 0u;
+    bool isAlongZ   = (fl & kFlagIsAlongZ) != 0u;
+    bool hasRot     = (fl & kFlagHasRot) != 0u;
+    bool hasNormCtr = (fl & kFlagHasNormCtr) != 0u;
+    bool isTall     = (fl & kFlagIsTallBox) != 0u;
+
+    vec3 baseColor = unpackRgba8(inst.colorRgba);
+    float px = inst.extra0.x;
+    float pyBase = inst.extra0.y;
+    float pz = inst.extra0.z;
+    float repeat = inst.extra0.w;
+    float ss = inst.extra1.x;
+    float cc = inst.extra1.y;
+    float wScale = inst.extra1.z;
+    float aux = inst.extra1.w; // cylRunOrBlend
+    float hScale = inst.hedgeH;
+    float dScale = inst.hedgeD;
+
+    uint tid = gl_LocalInvocationID.x;
+    for (uint i = tid; i < pd.vertexCount; i += 64u) {
+        PrimVertex pv = primVerts[pd.vertexOffset + i];
+        vec3 lp = vec3(pv.px, pv.py, pv.pz);
+        vec3 ln = vec3(pv.nx, pv.ny, pv.nz);
+
+        vec3 wp = (inst.modelMat * vec4(lp, 1.0)).xyz;
+        vec3 wnRaw = normalMat * ln;
+        float wnLen = length(wnRaw);
+        vec3 wn = wnLen > 1e-6 ? (wnRaw / wnLen) : vec3(0.0, 1.0, 0.0);
+
+        float ao = 1.0;
+        if (hasNormCtr) {
+            vec3 nc = inst.normalCenter.xyz;
+            float r = inst.normalCenter.w;
+            vec3 o = vec3(wp.x - nc.x, wp.y - nc.y + 0.18 * r, wp.z - nc.z);
+            float olen = length(o);
+            if (olen > 1e-5) {
+                vec3 blended = mix(wn, o / olen, aux);
+                float bl = length(blended);
+                wn = bl > 1e-6 ? (blended / bl) : wn;
+            }
+            float dist = length(wp - nc);
+            ao = aoParam + (1.0 - aoParam) * min(1.0, dist / max(0.05, r));
+        }
+
+        float k = 1.0;
+        if (!hasUvRect) {
+            if (isLeaf) {
+                k = 0.85 + 0.14 * lp.y;
+            } else if (isUnit && hScale > 1.2 && wn.y < 0.4) {
+                k = lp.y < 0.0 ? 0.84 : 1.0;
+            }
+        }
+        k *= ao;
+
+        vec2 uv = vec2(0.0);
+        bool top = abs(wn.y) > 0.7;
+        float dx = top ? wp.x : (abs(wn.x) > 0.7 ? wp.z : wp.x);
+        float dy = top ? wp.z : wp.y;
+
+        if (uvMode == kUvExplicit) {
+            uv = inst.uvRect.xy + inst.uvRect.zw * vec2(pv.u, pv.v);
+        } else if (uvMode == kUvBoxPlanar) {
+            uv = vec2(dx, dy) / repeat;
+        } else if (uvMode == kUvWoodGrain) {
+            float xo = (wp.x - px) * cc - (wp.z - pz) * ss;
+            float zo = (wp.x - px) * ss + (wp.z - pz) * cc;
+            float across = isTall ? (wScale > dScale ? xo : zo)
+                                  : ((hasRot && !isUnit) ? (wp.y - pyBase) : (isAlongZ ? xo : zo));
+            float along = isTall ? wp.y : (isAlongZ ? zo : xo);
+            float offset = (top || hasRot || isTall) ? 0.0 : (wp.y - pyBase);
+            uv = vec2((across + 0.31 * px + 0.41 * pz + offset) / repeat,
+                      (along + 0.52 * pz + 0.09 * px) / repeat);
+        } else if (uvMode == kUvArcLength) {
+            if (!top) {
+                uv = vec2(pv.u * 2.0 * kPi * wScale / repeat, wp.y / repeat);
+            } else {
+                uv = vec2(dx, dy) / repeat;
+            }
+        } else if (uvMode == kUvUprightCyl) {
+            if (!top) {
+                uv = vec2(pv.u * aux, wp.y / repeat);
+            } else {
+                uv = vec2(dx, dy) / repeat;
+            }
+        } else if (uvMode == kUvHedgeBox) {
+            uv = vec2(pv.u * inst.uvRect.x / repeat,
+                      pv.v * (top ? inst.uvRect.z : inst.uvRect.y) / repeat);
+        } else if (uvMode == kUvUprightWall) {
+            if (!top) {
+                uv = vec2((wn.z * wp.x - wn.x * wp.z) / repeat, wp.y / repeat);
+            } else {
+                uv = vec2(dx, dy) / repeat;
+            }
+        }
+
+        OutVertex ov;
+        ov.px = wp.x;
+        ov.py = wp.y;
+        ov.pz = wp.z;
+        ov.nx = wn.x;
+        ov.ny = wn.y;
+        ov.nz = wn.z;
+        ov.u = uv.x;
+        ov.v = uv.y;
+        ov.colorRgba = packRgba8(baseColor * k, 1.0);
+        ov.extra = 0u;
+        outVerts[inst.vertexOffset + i] = ov;
+    }
+
+    for (uint i = tid; i < pd.indexCount; i += 64u) {
+        outIndices[inst.indexOffset + i] = inst.vertexOffset + primIndices[pd.indexOffset + i];
+    }
+}

@@ -1,0 +1,199 @@
+name: Build & Release (x64)
+
+on:
+  push:
+    branches: [cpp, main]
+    tags: ["v*"]
+  pull_request:
+    branches: [cpp, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    name: Build Linux x64 & Cook campus.pak
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies and CJK fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build cmake \
+            libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxrandr-dev libxrender-dev libxss-dev libxtst-dev libgl-dev \
+            fonts-noto-cjk
+
+      - name: Verify strict OpenGL isolation
+        run: |
+          if grep -rn "glad/gl.h" engine/ common/ tools/; then
+            echo "::error::OpenGL header leaked outside renderer/"
+            exit 1
+          fi
+
+      - name: Configure and build Linux x64 Release
+        run: |
+          cmake --preset linux-release
+          cmake --build --preset linux-release --parallel
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: work/package-lock.json
+
+      - name: Install Node export dependencies
+        run: npm ci --prefix work
+
+      - name: Ensure Chrome/Chromium is available for headless export
+        run: |
+          if command -v google-chrome >/dev/null || command -v chromium >/dev/null || command -v chromium-browser >/dev/null; then
+            echo "System Chrome/Chromium found."
+          else
+            sudo apt-get install -y --no-install-recommends chromium-browser || npx --prefix work playwright-core install chromium
+          fi
+
+      - name: Cook platform-independent campus.pak (max lossless)
+        run: |
+          mkdir -p dist
+          node tools/cook.mjs --cooker ./build-release/shipaiCooker --out dist/campus.pak
+
+      - name: Package Linux x64 standalone & dual-file archive
+        run: |
+          node tools/packSingleFile.mjs \
+            --exe build-release/shipai \
+            --pak dist/campus.pak \
+            --out dist/shipai-linux-x64-standalone
+          mkdir -p stage-linux
+          cp build-release/shipai dist/campus.pak stage-linux/
+          chmod +x stage-linux/shipai
+          tar -czf dist/shipai-linux-x64.tar.gz -C stage-linux shipai campus.pak
+          ls -lh dist/
+
+      - name: Upload campus.pak for Windows packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-pak
+          path: dist/campus.pak
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Linux x64 release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: shipai-linux-x64
+          path: |
+            dist/shipai-linux-x64-standalone
+            dist/shipai-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  build-windows:
+    name: Build Windows x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Ensure Ninja is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          ninja --version
+
+      - name: Configure and build Windows x64 Release
+        run: |
+          cmake --preset windows-x64-ninja-release
+          cmake --build --preset windows-x64-ninja-release --parallel
+
+      - name: Upload Windows x64 executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: shipai-windows-exe
+          path: build-win-release/shipai.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  package-windows:
+    name: Package Windows x64 standalone & zip
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout packaging script
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download campus.pak
+        uses: actions/download-artifact@v4
+        with:
+          name: campus-pak
+          path: stage
+
+      - name: Download shipai.exe
+        uses: actions/download-artifact@v4
+        with:
+          name: shipai-windows-exe
+          path: stage
+
+      - name: Package Windows x64 standalone & dual-file archive
+        run: |
+          mkdir -p dist
+          node tools/packSingleFile.mjs \
+            --exe stage/shipai.exe \
+            --pak stage/campus.pak \
+            --out dist/shipai-windows-x64-standalone.exe
+          (cd stage && zip -9 ../dist/shipai-windows-x64.zip shipai.exe campus.pak)
+          ls -lh dist/
+
+      - name: Upload Windows x64 release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: shipai-windows-x64
+          path: |
+            dist/shipai-windows-x64-standalone.exe
+            dist/shipai-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-linux, package-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Linux and Windows release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "shipai-*"
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

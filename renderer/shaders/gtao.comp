@@ -1,0 +1,124 @@
+#version 450 core
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(r8, binding = 0) writeonly uniform image2D uAoOut;
+
+uniform sampler2D uDepthTex;
+uniform mat4 uInvProj;
+uniform vec2 uFullRes;
+uniform vec2 uHalfRes;
+uniform float uRadius;
+uniform float uNearZ;
+
+const float kPi = 3.14159265359;
+
+vec3 reconstructViewPos(vec2 uv, float depth) {
+    vec4 clip = vec4(uv * 2.0 - 1.0, depth, 1.0);
+    vec4 vp = uInvProj * clip;
+    return vp.xyz / max(vp.w, 1e-6);
+}
+
+float ign(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+
+void main() {
+    ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+    if (coord.x >= int(uHalfRes.x) || coord.y >= int(uHalfRes.y)) {
+        return;
+    }
+
+    ivec2 fullSize = textureSize(uDepthTex, 0);
+    ivec2 fullCoord = clamp(coord * 2, ivec2(0), fullSize - 1);
+    vec2 invFull = 1.0 / vec2(fullSize);
+    vec2 uv = (vec2(fullCoord) + 0.5) * invFull;
+    float depth = texelFetch(uDepthTex, fullCoord, 0).r;
+    // Sky in Reverse-Z is at depth == 0.0
+    if (depth <= 1e-5) {
+        imageStore(uAoOut, coord, vec4(1.0));
+        return;
+    }
+
+    vec3 P = reconstructViewPos(uv, depth);
+    float viewDist = -P.z;
+    if (viewDist > 85.0) {
+        imageStore(uAoOut, coord, vec4(1.0));
+        return;
+    }
+
+    // Edge-preserving view-space normal reconstruction using exact integer texelFetch
+    ivec2 cL = ivec2(max(fullCoord.x - 1, 0), fullCoord.y);
+    ivec2 cR = ivec2(min(fullCoord.x + 1, fullSize.x - 1), fullCoord.y);
+    ivec2 cD = ivec2(fullCoord.x, max(fullCoord.y - 1, 0));
+    ivec2 cU = ivec2(fullCoord.x, min(fullCoord.y + 1, fullSize.y - 1));
+
+    float dL = texelFetch(uDepthTex, cL, 0).r;
+    float dR = texelFetch(uDepthTex, cR, 0).r;
+    float dD = texelFetch(uDepthTex, cD, 0).r;
+    float dU = texelFetch(uDepthTex, cU, 0).r;
+
+    vec3 pL = reconstructViewPos((vec2(cL) + 0.5) * invFull, dL);
+    vec3 pR = reconstructViewPos((vec2(cR) + 0.5) * invFull, dR);
+    vec3 pD = reconstructViewPos((vec2(cD) + 0.5) * invFull, dD);
+    vec3 pU = reconstructViewPos((vec2(cU) + 0.5) * invFull, dU);
+
+    bool hasL = (cL.x < fullCoord.x) && (dL > 1e-5);
+    bool hasR = (cR.x > fullCoord.x) && (dR > 1e-5);
+    bool hasD = (cD.y < fullCoord.y) && (dD > 1e-5);
+    bool hasU = (cU.y > fullCoord.y) && (dU > 1e-5);
+
+    vec3 dPdx = (hasL && (!hasR || abs(dL - depth) < abs(dR - depth))) ? (P - pL)
+              : (hasR ? (pR - P) : vec3(1.0, 0.0, 0.0));
+    vec3 dPdy = (hasD && (!hasU || abs(dD - depth) < abs(dU - depth))) ? (P - pD)
+              : (hasU ? (pU - P) : vec3(0.0, 1.0, 0.0));
+    vec3 nCross = cross(dPdx, dPdy);
+    vec3 N = (dot(nCross, nCross) > 1e-12) ? normalize(nCross) : normalize(-P);
+    // Ensure normal faces camera
+    vec3 V = normalize(-P);
+    if (dot(N, V) < 0.0) N = -N;
+
+    // Project radius to screen-space UV scale
+    float projScale = abs(uInvProj[1][1]);
+    float screenRadius = clamp(uRadius / max(viewDist * projScale * 2.0, 0.01), 0.004, 0.11);
+
+    float randAngle = ign(vec2(coord)) * kPi;
+    float randStep = fract(ign(vec2(coord) + vec2(17.0, 31.0)));
+
+    float occlusion = 0.0;
+    const int kDirs = 4;
+    const int kSteps = 3;
+
+    for (int d = 0; d < kDirs; ++d) {
+        float angle = randAngle + float(d) * (kPi * 2.0 / float(kDirs));
+        vec2 dir = vec2(cos(angle), sin(angle));
+        float aspect = uFullRes.y / max(uFullRes.x, 1.0);
+        vec2 stepUv = dir * vec2(aspect, 1.0) * (screenRadius / float(kSteps));
+
+        float maxHorizon = 0.0;
+        for (int s = 1; s <= kSteps; ++s) {
+            float jitter = float(s) - 0.5 + (randStep - 0.5) * 0.6;
+            vec2 sampleUv = clamp(uv + stepUv * jitter, vec2(0.0), vec2(1.0));
+            ivec2 sCoord = clamp(ivec2(sampleUv * vec2(fullSize)), ivec2(0), fullSize - 1);
+            if (sCoord == fullCoord) continue;
+            float sDepth = texelFetch(uDepthTex, sCoord, 0).r;
+            if (sDepth <= 1e-5) continue;
+
+            vec2 snappedUv = (vec2(sCoord) + 0.5) * invFull;
+            vec3 sPos = reconstructViewPos(snappedUv, sDepth);
+            vec3 diff = sPos - P;
+            float dist = length(diff);
+            if (dist < 0.025 || dist > uRadius * 1.45) continue;
+
+            float falloff = smoothstep(uRadius * 1.45, uRadius * 0.25, dist);
+            float ndot = max(0.0, dot(N, diff / dist) - 0.14);
+            maxHorizon = max(maxHorizon, ndot * falloff);
+        }
+        occlusion += maxHorizon;
+    }
+
+    occlusion /= float(kDirs);
+    float distFade = 1.0 - smoothstep(42.0, 82.0, viewDist);
+    float ao = clamp(1.0 - occlusion * 1.45 * distFade, 0.22, 1.0);
+    imageStore(uAoOut, coord, vec4(ao));
+}

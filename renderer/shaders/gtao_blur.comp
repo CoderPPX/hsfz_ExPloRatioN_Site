@@ -1,0 +1,46 @@
+#version 450 core
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(r8, binding = 0) writeonly uniform image2D uAoOut;
+
+uniform sampler2D uAoIn;
+uniform sampler2D uDepthTex;
+uniform vec2 uHalfRes;
+
+void main() {
+    ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 halfSize = ivec2(uHalfRes);
+    if (coord.x >= halfSize.x || coord.y >= halfSize.y) {
+        return;
+    }
+
+    ivec2 fullSize = textureSize(uDepthTex, 0);
+    float centerDepth = texelFetch(uDepthTex, clamp(coord * 2, ivec2(0), fullSize - 1), 0).r;
+    if (centerDepth <= 1e-5) {
+        imageStore(uAoOut, coord, vec4(1.0));
+        return;
+    }
+
+    float sum = 0.0;
+    float weightSum = 0.0;
+
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            ivec2 sc = clamp(coord + ivec2(x, y), ivec2(0), halfSize - 1);
+            float sd = texelFetch(uDepthTex, clamp(sc * 2, ivec2(0), fullSize - 1), 0).r;
+            if (sd <= 1e-5) continue;
+            float sao = texelFetch(uAoIn, sc, 0).r;
+            // Reverse-Z depth similarity weight
+            float depthDiff = abs(sd - centerDepth) / max(centerDepth, 0.0005);
+            float wSpatial = exp(-0.18 * float(x * x + y * y));
+            float wDepth = exp(-depthDiff * 18.0);
+            float w = wSpatial * wDepth;
+            sum += sao * w;
+            weightSum += w;
+        }
+    }
+
+    float result = (weightSum > 1e-5) ? (sum / weightSum) : 1.0;
+    imageStore(uAoOut, coord, vec4(result));
+}
